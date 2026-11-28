@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-11-27 by the looper (#111).
+Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by the looper (#125).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -269,6 +269,15 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-27 by th
   `apply:gitlab` the runner and version (a retry if it reaches the version first); then the hub re-pins cluster to
   cluster#46, then tacplus-dev/looper#220 sets `BUILD_NIGHTLY_TAGS`. **Gap:** until then the nightly's security jobs
   still queue behind the report builds on `build`'s tags. Interim: it goes with the spot pool (#114).
+- **A new build CI copy tried before it is written (#125; tacplus-dev/looper#279):** b40b42b's copy passed
+  `ci/build-ci.sh check` and `lint`, and from its apply at 10:35Z 2026-11-28 GitLab refused every manager's build for
+  35 minutes (a bare `$BUILD_RELEASE` in a workflow rule), until the hub put the previous copy back by hand.
+  `apply:gitlab` now applies under `ci/build-ci.sh guard`: a copy that differs from tacplus-dev/build's main goes to a
+  scratch branch there first, where a manager's land build is started with the manager's real call (`trigger/pipeline`,
+  `BUILD_TRIGGER_TOKEN`, a commit that does not exist, the `docs` set) and cancelled once created; none, and nothing is
+  applied. After the apply, the same on main, and the previous file is written back if GitLab creates none. Tested:
+  `tests/build_ci_test.sh` with b40b42b's copy against a stub GitLab. Not run against GitLab yet: its first run is the
+  next `apply:gitlab` that changes the copy; it tries the land call alone (PROPOSALS.md: every caller's).
 - **The switch-over to `infra` (#66; tacplus-dev/cluster#25):** `stacks/gitlab/main.tf` unpaused `infra` and paused the
   `cluster` and `deploy` pools' runners; #113 removed every pool's runner, so `infra` has no stand-in. If `infra` takes
   no job: README, The cluster pipeline, the break-glass.
