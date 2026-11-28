@@ -827,6 +827,13 @@ the looper then marks it `promoted` or `declined` here with the date.
   reported on looper#265), once the `nightly` runner (#116; cluster#46) is online, and STATE.md's "Not applied yet"
   for it updated. Why: the nightly's security jobs queue on `build`'s tags behind the reports, and 10 to 21 of 31
   repositories' nightlies published nothing (2026-11-21/22, 2026-11-26).
+- **A runner's deletion ordered before build's CI copy** (looper, #124, 2026-11-28). What: OpenTofu deletes a removed
+  instance after what depends on its resource is written, so `gitlab_repository_file.build_ci`'s `depends_on` (#124)
+  puts the file after every create and change of the gitlab stack, but before its deletions. Either an apply in two
+  steps for a retirement (the deletions targeted first), or `ci/policy.sh` refusing a plan that both deletes a runner
+  and changes the file. Why: a deletion that fails for another reason than a lock (ci/unlock-runners.sh handles that)
+  would still leave a new file live. Also: ci/unlock-runners.sh's GitLab answers are the documented ones, from the
+  403 of pipeline 3126360884, not yet seen on a real retirement.
 - **guard tries every caller's call, not only a land's** (looper, #125, 2026-11-28). What: `ci/build-ci.sh guard`
   also starts, on the scratch branch, a report's build (`report` true), the schedules' calls (a nightly, a verify, a
   branch release: the schedule's own inputs, by `POST /pipeline`) and the hub's merge request gate, each cancelled once
