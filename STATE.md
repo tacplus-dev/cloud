@@ -269,6 +269,13 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by th
   `apply:gitlab` the runner and version (a retry if it reaches the version first); then the hub re-pins cluster to
   cluster#46, then tacplus-dev/looper#220 sets `BUILD_NIGHTLY_TAGS`. **Gap:** until then the nightly's security jobs
   still queue behind the report builds on `build`'s tags. Interim: it goes with the spot pool (#114).
+- **A locked runner's retirement needs no hand step (#124):** pipeline 3126360884's `apply:gitlab` stopped half way on
+  GitLab's 403 Runner is locked, removing the retired pool runners' enablements (the hub unlocked them by hand).
+  `ci/tofu.sh apply gitlab` now first runs `ci/unlock-runners.sh` on the verified saved plan: each locked runner it
+  deletes, or removes an enablement of, unlocked, or nothing applied (`tests/unlock_runners_test.sh`, on that
+  pipeline's plan, and `tests/tofu_test.sh`). tacplus-dev/build's `.gitlab-ci.yml` is written after every other create
+  and change of the module, its schedules alone after it (`tests/gitlab_plan_test.sh`); deletions still follow it
+  (PROPOSALS.md). Not verified against GitLab: no locked runner is registered by the stack today.
 - **A new build CI copy tried before it is written (#125; tacplus-dev/looper#279):** b40b42b's copy passed
   `ci/build-ci.sh check` and `lint`, and from its apply at 10:35Z 2026-11-28 GitLab refused every manager's build for
   35 minutes (a bare `$BUILD_RELEASE` in a workflow rule), until the hub put the previous copy back by hand.
