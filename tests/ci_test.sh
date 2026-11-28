@@ -5,7 +5,7 @@
 # Tests ci/gitlab-project.gitlab-ci.yml and ci/pin.sh: the file parses; every job runs on the project's runner (tag
 # cloud), in the pinned image (a dated build tag by digest, never a floating one, #102). The pipelines GitLab makes of it, by its workflow and its jobs' rules
 # (`extends` resolved): fmt, validate, tflint, shellcheck, policy and test in every pipeline, so every push and
-# merge request, with security on the nightly schedule too; plan and apply of each stack on main only, never from a merge request or a schedule; no job is
+# merge request, with security on the nightly schedule too, requesting the memory it uses (#126); plan and apply of each stack on main only, never from a merge request or a schedule; no job is
 # manual (production is not built: nothing waits for Jody); the nightly schedule has drift and no plan or apply.
 # The audit job (#77) alone in the schedule audit's pipeline or one with CLOUD_AUDIT "true", on main, as the read-only hub-audit, its report an artifact.
 # plan:ci first confirms the tacplus-ci pools' runners idle, with the GitLab token (#113). Each apply needs its own plan and applies its saved plan, in its stack's environment, one at a time; the stacks
@@ -210,6 +210,11 @@ ok "only the anthropic jobs and drift have ID tokens for Anthropic, three each, 
   [ "$(q '.security.artifacts.paths | join(",")')" = src/security/ ] && [ "$(q '.security.artifacts.when')" = always ] &&
   ok "security scans the full history with the pinned scanners, its report an artifact even when it fails" ||
   fail "security: $(q '.security')"
+# #126: building the scanners took 3.5 GiB (3659948Ki at its eviction, pipeline 3126645084) on the infra runner's 1Gi
+# default request, and the kubelet evicted it from a node low on memory: it requests what it uses, the runner's
+# ceiling (tacplus-dev/cluster gitlab-runner/runners/infra.yaml, memory_*_overwrite_max_allowed 4Gi), as its limit.
+[ "$(q '.security.variables.KUBERNETES_MEMORY_REQUEST')" = 4Gi ] && [ "$(q '.security.variables.KUBERNETES_MEMORY_LIMIT')" = 4Gi ] &&
+  ok "security requests the 4Gi it uses, as its limit" || fail "security's memory: $(q '.security.variables')"
 [ "$(q '[.[] | select(tag == "!!map") | .rules[]? | select(.when == "manual")] | length')" = 0 ] &&
   ok "no job is manual: production is not built, nothing waits for Jody" || fail "a job is manual"
 

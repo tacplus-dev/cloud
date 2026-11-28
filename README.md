@@ -82,7 +82,8 @@ repository it plans and applies. Every job fetches this repository at that commi
   `modules/settings` names. The `audit` job alone is `hub-audit@tacplus-ci.iam.gserviceaccount.com` instead, read-only,
   through the same provider (below, The hub's audit).
 - **Runner:** the in-cluster `infra` runner (below, The cluster pipeline), tag `cloud`, a pod per job in the dev
-  cluster, protected refs only. Every job is tagged for it.
+  cluster, protected refs only. Every job is tagged for it. Its pods request the runner's defaults (1Gi of memory),
+  but `security`'s, which builds its scanners in 3.5 GiB, requests the runner's ceiling, 4Gi, as its limit (#126).
 - **The parent folder:** the protected project variable `GCP_PARENT_FOLDER`, its numeric ID; `ci/lib.sh` gives it to the
   stacks as their variable `parent_folder`, and refuses a job without one. No file here holds it.
 - **Order:** the checks, then `folder` (the folders), then `ci` and `dev` (the projects), then `gitlab` (whose runner

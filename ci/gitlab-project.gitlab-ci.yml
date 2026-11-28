@@ -150,10 +150,16 @@ test:
     - cd src && ci/checks.sh
 
 # tacplus-dev/looper#49's floor, which tacplus-dev/build's checks never bring here. The full history, for gitleaks.
+# Building its scanners takes 3.5 GiB (3659948Ki when the kubelet evicted it from a node low on memory, on the infra
+# runner's 1Gi default request, #126): it requests what it uses, the runner's ceiling (tacplus-dev/cluster
+# gitlab-runner/runners/infra.yaml, memory_*_overwrite_max_allowed), so the scheduler places it where that fits.
 security:
   extends: .checks
   stage: lint
   needs: [tools]
+  variables:
+    KUBERNETES_MEMORY_REQUEST: 4Gi
+    KUBERNETES_MEMORY_LIMIT: 4Gi
   script:
     - git -C src fetch -q --unshallow https://github.com/tacplus-dev/cloud.git "$CLOUD_COMMIT"
     - cd src && ci/tools.sh security && ci/security.sh
