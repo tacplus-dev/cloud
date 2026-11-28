@@ -827,3 +827,9 @@ the looper then marks it `promoted` or `declined` here with the date.
   reported on looper#265), once the `nightly` runner (#116; cluster#46) is online, and STATE.md's "Not applied yet"
   for it updated. Why: the nightly's security jobs queue on `build`'s tags behind the reports, and 10 to 21 of 31
   repositories' nightlies published nothing (2026-11-21/22, 2026-11-26).
+- **guard tries every caller's call, not only a land's** (looper, #125, 2026-11-28). What: `ci/build-ci.sh guard`
+  also starts, on the scratch branch, a report's build (`report` true), the schedules' calls (a nightly, a verify, a
+  branch release: the schedule's own inputs, by `POST /pipeline`) and the hub's merge request gate, each cancelled once
+  created, as tacplus-dev/looper#279's test lists them. Why: today it tries the land call alone, the one b40b42b's copy
+  refused; a copy whose rules refuse only the nightly or a report would still be applied (repo-looper retries a
+  report's build without `report`, so a refused report would only lose its slot, but a refused nightly runs nothing).
