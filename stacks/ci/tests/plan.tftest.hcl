@@ -168,9 +168,9 @@ run "settings" {
       tacplus-looper  = ["5632122", "179024135", true, false, toset(["looper-report", "looper-scan", "looper-plan", "kicker"]), {}, []]
       tacplus-reader  = ["5531358", "176655068", true, true, toset([]), { fleet-seatrials-reader = { pool = "dev", gitlab_project = "tacplus-dev/fleet-seatrials" } }, [{ pool = "bootstrap", gitlab_project = "tacplus-dev/cloud" }, { pool = "dev", gitlab_project = "tacplus-dev/cluster" }]]
       tacplus-admiral = ["5853599", "184144753", true, false, toset([]), {}, []]
-      # #111: no GitLab job signs with either (their machines do), and they wait for Jody's apps and imports.
-      tacplus-check  = ["", "", false, false, toset([]), {}, []]
-      tacplus-merger = ["", "", false, false, toset([]), {}, []]
+      # #111: no GitLab job signs with either (their machines do); their keys are import-only, for Jody's import.
+      tacplus-check  = ["5971174", "186956773", true, false, toset([]), {}, []]
+      tacplus-merger = ["5971187", "186956809", true, false, toset([]), {}, []]
     }
     error_message = "The apps, their IDs or their signers are not the ones #19, #30, #84 and #111 list."
   }
