@@ -9,8 +9,8 @@
 # protection's push_access_level and merge_access_level at plan; and an import by the project's path, whose state
 # then differs from the config's numeric project ID, replaces what it adopts. So: the plan succeeds; it adopts main's
 # protection (Maintainers push and merge, no force push) and GCP_WIF_PROVIDER with no change, and tacplus-dev/build's
-# .gitlab-ci.yml, made tacplus-dev/looper's (#26); it creates the build trigger, its BUILD_TRIGGER_TOKEN, one nightly
-# schedule that builds every pinned repository (#67, tacplus-dev/looper#164) and the two branch release schedules (#112), and tacplus-dev/cloud's hourly audit
+# .gitlab-ci.yml, made tacplus-dev/looper's (#26), written after everything else but the schedules that need it (#124);
+# it creates the build trigger, its BUILD_TRIGGER_TOKEN, one nightly schedule that builds every pinned repository (#67, tacplus-dev/looper#164) and the two branch release schedules (#112), and tacplus-dev/cloud's hourly audit
 # schedule, audit, which sets no variable (#77); it adopts tacplus-dev/build itself with no change, group runners on and shared
 # runners off (#35), and with group runners off, as before the hub's hand change, it turns them on and changes nothing
 # else; it creates the in-cluster infra runner, a tacplus-dev group runner of protected refs, unpaused since the
@@ -221,6 +221,17 @@ if plan; then
     ok "tacplus-dev/build's job token allowlist admits tacplus-dev/fleet-seatrials, and no other project (#117)" || fail "the job token allowlist: $scope"
   [ -z "$(jq -r '.resource_changes[] | select(.address | startswith("module.gitlab.gitlab_pipeline_trigger.downstream")) | .address' "$work/plan.json")" ] &&
     ok "no downstream trigger before tacplus-dev/fleet-seatrials#82 is live (#117)" || fail "a downstream trigger is planned"
+  # tacplus-dev/build's .gitlab-ci.yml is written last (#124): after every other resource of the module, so an apply
+  # that fails half way (pipeline 3126360884) leaves no file whose runners, variables or triggers are unmade; the
+  # schedules that need its inputs (#112) alone after it.
+  late=$(jq -c '.configuration.root_module.module_calls.gitlab.module.resources as $r
+    | ($r[] | select(.address == "gitlab_repository_file.build_ci") | .depends_on // []) as $d
+    | [$r[] | select(.mode == "managed" and .address != "gitlab_repository_file.build_ci" and .address != "gitlab_pipeline_schedule.build")
+      | .address | select(. as $a | $d | index($a) | not)]' "$work/plan.json")
+  [ "$late" = '[]' ] && jq -e '.configuration.root_module.module_calls.gitlab.module.resources[]
+    | select(.address == "gitlab_pipeline_schedule.build") | .depends_on == ["gitlab_repository_file.build_ci"]' "$work/plan.json" > /dev/null &&
+    ok "tacplus-dev/build's .gitlab-ci.yml: written after every other resource, its schedules alone after it (#124)" ||
+    fail "written after the build file, or not before it: $late"
 else
   fail "the stack does not plan against gitlab.com's answers: $(grep -A4 '^Error' "$work/plan.txt")"
 fi

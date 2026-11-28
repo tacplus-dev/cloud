@@ -9,7 +9,8 @@
 #
 #   ci/tofu.sh plan STACK     # plans/STACK.tfplan, and beside it .json (tofu show -json), .txt (what a person
 #                             # reads), .sha256; refused if ci/policy.sh refuses the plan
-#   ci/tofu.sh apply STACK    # applies plans/STACK.tfplan, its log in plans/STACK.apply.log
+#   ci/tofu.sh apply STACK    # applies plans/STACK.tfplan, its log in plans/STACK.apply.log; gitlab's first unlocks
+#                             # the locked runners it deletes (ci/unlock-runners.sh, #124)
 #   ci/tofu.sh drift STACK    # plans without saving or locking; what differs appended to $PLAN_SUMMARY; exit 0
 #
 # A check the plan finds failing (a check block's assert, a condition: the anthropic stack's bootstrap rule, #34) does
@@ -60,6 +61,14 @@ case $cmd in
     [ -f "$plan" ] && [ -f "$plan.sha256" ] || die "no saved plan plans/$stack.tfplan: apply runs only the plan job's"
     (cd "$plans" && sha256sum -c --quiet "$stack.tfplan.sha256") || die "plans/$stack.tfplan is not the plan the plan job saved"
     init
+    # The gitlab stack's locked runners that the plan deletes, or removes an enablement of, unlocked first (#124):
+    # GitLab refuses that removal of a locked runner, half way through the apply.
+    if [ "$stack" = gitlab ]; then
+      tmp=$(mktemp -d)
+      trap 'rm -rf "$tmp"' EXIT
+      tofu show -json "$plan" > "$tmp/plan.json" || die "cannot read plans/$stack.tfplan"
+      "$here/ci/unlock-runners.sh" "$tmp/plan.json" || die "the runners the plan deletes are not unlocked: nothing applied"
+    fi
     echo "tofu.sh: applying plans/$stack.tfplan ($(cut -c1-16 "$plan.sha256")), the plan job's"
     # Its log beside the plan, in the apply job's artifacts (#46): OpenTofu's core at DEBUG, which says how a provider
     # that stops answering ended (a panic, a signal), and the providers at INFO, not DEBUG, which would log every

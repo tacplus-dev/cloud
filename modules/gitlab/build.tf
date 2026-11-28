@@ -33,7 +33,11 @@ resource "gitlab_project" "build" {
 }
 
 # tacplus-dev/looper's ci/build.gitlab-ci.yml, as is, on the build project's main (the plan job lints it first,
-# ci/build-ci.sh).
+# ci/build-ci.sh). Written after everything else this module creates or changes (#124), the schedules that need it
+# alone after it: a file whose jobs need a new runner, variable or trigger is not live on build's main while an apply
+# that failed half way left those unmade (pipeline 3126360884). Deletions are the exception: OpenTofu deletes a
+# removed instance after what depends on its resource is written, the file too; a runner's (GitLab's 403 Runner is
+# locked, there) no longer fails, ci/unlock-runners.sh unlocking it before the apply.
 resource "gitlab_repository_file" "build_ci" {
   for_each       = { for k, b in local.build : k => b.ci_file if b.ci_file != null }
   project        = local.other_project_id[var.build.project]
@@ -42,6 +46,15 @@ resource "gitlab_repository_file" "build_ci" {
   encoding       = "text"
   content        = each.value.content
   commit_message = each.value.commit_message
+  depends_on = [
+    gitlab_project.created, gitlab_branch_protection.branch, gitlab_project_protected_environment.environment,
+    gitlab_project_variable.variable, gitlab_pipeline_schedule.project, gitlab_user_runner.runner,
+    google_secret_manager_secret_version.runner_token, gitlab_project_membership.member, gitlab_project.build,
+    terraform_data.build_trigger_rotation, gitlab_pipeline_trigger.build, gitlab_project_variable.build_trigger,
+    gitlab_project_variable.build, gitlab_project_job_token_scope.build, terraform_data.downstream_trigger_rotation,
+    gitlab_pipeline_trigger.downstream, gitlab_project_variable.downstream_trigger,
+    gitlab_project_protected_environment.downstream,
+  ]
 }
 
 # The rotation: a change of rotate_by replaces the trigger. The new token is the variable's before the old trigger is

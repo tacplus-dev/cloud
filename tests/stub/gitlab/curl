@@ -2,14 +2,15 @@
 # Copyright (c) 2026 Jody Scott
 # SPDX-License-Identifier: Apache-2.0
 #
-# A stub curl for tests/idle_runners_test.sh: `curl -sS -X METHOD -o OUT -D HEADERS -w '%{http_code}' -H @AUTH URL`, as
-# ci/idle-runners.sh calls it. It answers from STUB_GITLAB/api.json, a map of "METHOD path?query" (the path under
-# /api/v4) to {"body": ..., "status": 200 by default, "next": the X-Next-Page header, "retry_after": the Retry-After
-# header, none by default, "then": the answer to the same call after this one, this one again by default}; anything
-# else is a 404. It logs each call ("METHOD path?query") to STUB_GITLAB/calls and the header file's lines to
-# STUB_GITLAB/headers.
+# A stub curl for tests/idle_runners_test.sh and tests/unlock_runners_test.sh: `curl -sS -X METHOD -o OUT -D HEADERS
+# -w '%{http_code}' -H @AUTH [--data DATA] URL`, as ci/idle-runners.sh and ci/unlock-runners.sh call it. It answers
+# from STUB_GITLAB/api.json, a map of "METHOD path?query" (the path under /api/v4) to {"body": ..., "status": 200 by
+# default, "next": the X-Next-Page header, "retry_after": the Retry-After header, none by default, "then": the answer
+# to the same call after this one, this one again by default}; anything else is a 404. It logs each call ("METHOD
+# path?query") to STUB_GITLAB/calls, the header file's lines to STUB_GITLAB/headers, and a call's data to
+# STUB_GITLAB/data ("METHOD path?query DATA").
 set -euo pipefail
-out=/dev/stdout headers=/dev/null url='' method=GET
+out=/dev/stdout headers=/dev/null url='' method=GET data=''
 while [ $# -gt 0 ]; do
   case $1 in
     -o) out=$2; shift ;;
@@ -17,6 +18,7 @@ while [ $# -gt 0 ]; do
     -X) method=$2; shift ;;
     -w) shift ;;
     -H) [[ $2 == @* ]] && cat "${2#@}" >> "$STUB_GITLAB/headers"; shift ;;
+    --data) data=$2; shift ;;
     -*) ;;
     *) url=$1 ;;
   esac
@@ -24,6 +26,7 @@ while [ $# -gt 0 ]; do
 done
 key="$method ${url#https://gitlab.com/api/v4}"
 echo "$key" >> "$STUB_GITLAB/calls"
+[ -z "$data" ] || echo "$key $data" >> "$STUB_GITLAB/data"
 answer=$(jq -c --arg k "$key" '.[$k] // {"status": 404, "body": {"message": "404 Not Found"}}' "$STUB_GITLAB/api.json")
 if jq -e 'has("then")' <<< "$answer" > /dev/null; then
   jq --arg k "$key" '.[$k] = .[$k].then' "$STUB_GITLAB/api.json" > "$STUB_GITLAB/api.next" && mv "$STUB_GITLAB/api.next" "$STUB_GITLAB/api.json"
