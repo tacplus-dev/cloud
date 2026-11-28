@@ -339,6 +339,8 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by th
   the group to 0, a preemption's does not); the account `looper-vm-tacplus`: logWriter, reader of `looper-model-token`
   alone (no version, no adder: Jody adds it out of band), a signer of `tacplus-looper`'s key, and `looperVmResizer`
   on its own group; the kicker's jobs (environment `kicker`) hold `looperVmResizer` on the `looper-vm-` groups alone.
+  The plan's jobs (environment `looper-plan`) hold it too, and, for tacplus-dev/looper's `looper-vm-diagnose`, read
+  only: the VMs' serial console, the project's logs and (#127) its monitoring (`roles/monitoring.viewer`, the VMs' CPU).
   Tested with the ci stack's plan tests (mock providers), `tests/looper_vm_test.sh` and `tests/policy_test.sh`; on
   GitHub Actions too (`.github/workflows/gates.yml`, branches `hub/**`). Not applied, not seen live: whether
   `cos-arm64-121-18867-652-12` boots on C4A with Hyperdisk, and whether the conditions on `resource.name` admit the
