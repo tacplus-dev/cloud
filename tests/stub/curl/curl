@@ -2,24 +2,45 @@
 # Copyright (c) 2026 Jody Scott
 # SPDX-License-Identifier: Apache-2.0
 #
-# A stub curl for tests/build_ci_test.sh: `curl -sS -o OUT -w '%{http_code}' [-H H]... [--data-binary @FILE] URL`, as
-# ci/build-ci.sh calls it. It answers from STUB_CURL: a GET of a raw.githubusercontent.com URL with the file raw (404
-# without it), a POST with the file answer and the status in code (200 without it). It logs each call's arguments to
-# STUB_CURL/calls, a header file's lines to STUB_CURL/headers and the body sent to STUB_CURL/body.
+# A stub curl for tests/build_ci_test.sh: `curl -sS -o OUT -w '%{http_code}' [-X METHOD] [-H H]... [--data-binary @FILE]
+# [--data-urlencode NAME=VALUE|NAME@FILE]... URL`, as ci/build-ci.sh calls it. It answers from STUB_CURL: a call with a
+# route, STUB_CURL/route/<key>.<n> (its nth call of that key) or STUB_CURL/route/<key>, with that file and the status in
+# the same name's .code (200 without it), the key the call's "METHOD URL" with every character but [A-Za-z0-9]
+# an _; else a GET of a raw.githubusercontent.com URL with the file raw (404 without it), and any other call with the
+# file answer and the status in code (200 without it). It logs each call's "METHOD URL" to STUB_CURL/calls, a header
+# file's lines to STUB_CURL/headers, the body sent to STUB_CURL/body and STUB_CURL/body.<call>, and a form's fields,
+# NAME=VALUE (a file's content), to STUB_CURL/form.<call>.
 set -euo pipefail
-out=/dev/stdout url='' method=GET
+out=/dev/stdout url='' method='' data=''
+touch "$STUB_CURL/calls"
+n=$(( $(wc -l < "$STUB_CURL/calls") + 1 ))
 while [ $# -gt 0 ]; do
   case $1 in
     -o) out=$2; shift ;;
-    -w|-X) shift ;;
+    -w) shift ;;
+    -X) method=$2; shift ;;
     -H) [[ $2 == @* ]] && cat "${2#@}" >> "$STUB_CURL/headers"; shift ;;
-    --data-binary) method=POST; cat "${2#@}" > "$STUB_CURL/body"; shift ;;
+    --data-binary) data=1; cat "${2#@}" > "$STUB_CURL/body"; cp "$STUB_CURL/body" "$STUB_CURL/body.$n"; shift ;;
+    --data-urlencode)
+      data=1
+      if [[ $2 == *=* ]]; then printf '%s\n' "$2"; else printf '%s=%s\n' "${2%%@*}" "$(cat "${2#*@}")"; fi >> "$STUB_CURL/form.$n"
+      shift ;;
     -*) ;;
     *) url=$1 ;;
   esac
   shift
 done
+[ -n "$method" ] || { [ -n "$data" ] && method=POST || method=GET; }
 echo "$method $url" >> "$STUB_CURL/calls"
+key=$(printf '%s %s' "$method" "$url" | tr -c 'A-Za-z0-9' '_')
+nth=$(grep -cxF "$method $url" "$STUB_CURL/calls")
+for r in "$STUB_CURL/route/$key.$nth" "$STUB_CURL/route/$key"; do
+  if [ -f "$r" ]; then
+    cp "$r" "$out"
+    cat "$r.code" 2>/dev/null || printf 200
+    exit 0
+  fi
+done
 if [ "$method" = GET ]; then
   if [ -f "$STUB_CURL/raw" ]; then cp "$STUB_CURL/raw" "$out"; printf 200; else echo '404: Not Found' > "$out"; printf 404; fi
 else

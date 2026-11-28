@@ -250,13 +250,15 @@ plan:gitlab:
   script:
     - cd src && source ci/lib.sh && ci_gcp && ci_gitlab && ci/build-ci.sh check && ci/build-ci.sh lint && ci/tofu.sh plan "$STACK"
 
+# Its apply writes tacplus-dev/build's .gitlab-ci.yml only once GitLab created a manager's build on the new copy, on a
+# scratch branch, and writes the previous one back if GitLab creates none on main after it (ci/build-ci.sh guard, #125).
 apply:gitlab:
   extends: .apply
   stage: gitlab
   needs: [tools, plan:gitlab]
   variables: { STACK: gitlab }
   script:
-    - cd src && source ci/lib.sh && ci_gcp && ci_gitlab && ci/tofu.sh apply "$STACK"
+    - cd src && source ci/lib.sh && ci_gcp && ci_gitlab && ci/build-ci.sh guard ci/tofu.sh apply "$STACK"
 
 # The anthropic stack (#34): the jobs' ID tokens for Anthropic, one per exchange, as Anthropic accepts each once
 # (ci/anthropic-token.sh); a plan or an apply exchanges once, three leave room. Its state is in the bootstrap bucket,

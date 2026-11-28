@@ -64,7 +64,7 @@ Work arrives as issues; see github.com/tacplus-dev/looper.
 | `modules/folder`, `modules/projects/ci`, `modules/projects/dev`, `modules/gitlab` | The modules. |
 | `stacks/<folder\|ci\|dev\|gitlab\|anthropic>` | The five roots, each its own state (`gs://tacplus-bootstrap-tofu-state/<stack>`), OpenTofu and providers pinned exactly, `.terraform.lock.hcl` with every provider's hashes, `tests/` (its plan against mock providers). |
 | `ci/gitlab-project.gitlab-ci.yml` | The GitLab project's `.gitlab-ci.yml`, with `CLOUD_COMMIT` set (`ci/pin.sh`). |
-| `ci/*.sh` | `tools` (pinned tools, by checksum), `security` (the security job), `gitlab-provider`, `kubernetes-provider` and `anthropic-provider` (those providers, built from source), `anthropic-token` (the anthropic provider's ID tokens, one per exchange), `tofurc` (OpenTofu installs those builds only), `lint`, `checks`, `policy`, `tofu` (plan, apply, drift), `drift`, `audit` (the drift's live audit), `hub-audit` (the audit job's report, below, The hub's audit), `iam-ready` (a new project's IAM gate), `dns` (the drift's DNS check), `pools` (the drift's pool check), `idle-runners` (`plan:ci`'s check that the retired pools' runners are idle, #113), `expiry` (the drift's expiry check), `build-ci` (tacplus-dev/build's `.gitlab-ci.yml`, checked and linted), `lib` (credentials), `lock`, `pin`. |
+| `ci/*.sh` | `tools` (pinned tools, by checksum), `security` (the security job), `gitlab-provider`, `kubernetes-provider` and `anthropic-provider` (those providers, built from source), `anthropic-token` (the anthropic provider's ID tokens, one per exchange), `tofurc` (OpenTofu installs those builds only), `lint`, `checks`, `policy`, `tofu` (plan, apply, drift), `drift`, `audit` (the drift's live audit), `hub-audit` (the audit job's report, below, The hub's audit), `iam-ready` (a new project's IAM gate), `dns` (the drift's DNS check), `pools` (the drift's pool check), `idle-runners` (`plan:ci`'s check that the retired pools' runners are idle, #113), `expiry` (the drift's expiry check), `build-ci` (tacplus-dev/build's `.gitlab-ci.yml`, checked, linted and tried before its apply), `lib` (credentials), `lock`, `pin`. |
 | `stacks/gitlab/files/build.gitlab-ci.yml` | tacplus-dev/build's `.gitlab-ci.yml`, tacplus-dev/looper's copied as is (below, The build pipeline). |
 | `build.lock`, `gates.yaml` | The build image by digest (the CI image), and the gates run in it (below, How a change flows). |
 | `security-exceptions.yaml` | The known vulnerabilities accepted until a fixed release exists, each with its reason and expiry; the `security` job enforces them (below). |
@@ -610,7 +610,14 @@ the looper's reports and managers get their gates from build jobs in tacplus-dev
   main by `apply:gitlab` (the hub's hand copy is adopted, then this stack's). Before every plan, `plan:gitlab` runs
   `ci/build-ci.sh check` (the copy is looper's file at that commit, from GitHub) and `ci/build-ci.sh lint` (GitLab's
   own lint of it in tacplus-dev/build, `POST /projects/:id/ci/lint`): a copy that differs or that GitLab cannot read
-  is never applied. **A bump** is `ci/build-ci.sh update <looper commit>` (the copy and `build_ci_commit`) in a commit.
+  is never applied. A copy GitLab reads can still refuse every build (tacplus-dev/looper#279: b40b42b's workflow rules
+  refused every manager's build for 35 minutes, #125), so `apply:gitlab` applies under `ci/build-ci.sh guard`: when the
+  copy differs from tacplus-dev/build's main, it commits it to a scratch branch there (`build-ci-try-<job>`), starts a
+  manager's land build on it with the manager's real call (`trigger/pipeline`, `BUILD_TRIGGER_TOKEN` read from
+  tacplus-dev/looper's variable, the inputs repo-looper's `start_build` sends) of a commit that does not exist, on the
+  `docs` set, cancels it once created and deletes the branch; if GitLab creates none, the apply does not run. After
+  the apply, if main's file changed, the same build on main: none, and the previous file is written back and the job
+  fails. **A bump** is `ci/build-ci.sh update <looper commit>` (the copy and `build_ci_commit`) in a commit.
 - **`BUILD_TRIGGER_TOKEN`**: a pipeline trigger of tacplus-dev/build, its token the protected, masked variable
   `BUILD_TRIGGER_TOKEN` of tacplus-dev/looper (project 88136765), which its report and manager jobs start build jobs
   with (tacplus-dev/looper README, Build jobs). Nobody sees it: GitLab makes it, the apply writes it

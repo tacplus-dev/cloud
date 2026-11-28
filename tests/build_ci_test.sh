@@ -6,8 +6,10 @@
 # (tests/stub/curl): check passes only when stacks/gitlab/files/build.gitlab-ci.yml is tacplus-dev/looper's
 # ci/build.gitlab-ci.yml at the commit the stack names, from GitHub; lint sends it to GitLab's lint of
 # tacplus-dev/build (POST /projects/:id/ci/lint, the token in a header file, never on a command line) and fails on an
-# invalid file or a refusal; the stack names a full commit and copies the file, and the pipeline runs both before
-# plan:gitlab. Needs bash, jq.
+# invalid file or a refusal; guard (#125) runs apply:gitlab's apply only once GitLab created a manager's build on the
+# copy, never with b40b42b's (tacplus-dev/looper#279), and writes the previous file back if it creates none on main
+# after it; the stack names a full commit and copies the file, and the pipeline runs check and lint before plan:gitlab
+# and its apply under guard. Needs bash, jq.
 #
 #   tests/build_ci_test.sh
 set -uo pipefail
@@ -92,7 +94,98 @@ new=0123456789abcdef0123456789abcdef01234567
   ok "update: the copy and build_ci_commit become the new commit's, nothing else" || fail "update: $(cat "$work/out")"
 ! "$work/repo/ci/build-ci.sh" update main > "$work/out" 2>&1 && ok "update: a commit not in full is refused" || fail "update main: $(cat "$work/out")"
 
+# guard (#125), on a copy of the repository: the apply runs only once GitLab created a manager's build on the copy, on
+# a scratch branch, and after it, if main's file changed, on main, or the previous file goes back. route NAME METHOD
+# URL: the stub's answer file for that call (NAME.code its status, NAME.<n> its nth call's).
+route() { printf '%s/route/%s' "$STUB_CURL" "$(printf '%s %s' "$1" "$2" | tr -c 'A-Za-z0-9' '_')"; }
+api=https://gitlab.com/api/v4/projects/tacplus-dev%2Fbuild
+raw=$(route GET "$api/repository/files/.gitlab-ci.yml/raw?ref=main")
+trig=$(route POST "$api/trigger/pipeline")
+var=$(route GET https://gitlab.com/api/v4/projects/88136765/variables/BUILD_TRIGGER_TOKEN)
+guard_reset() { # COPY LIVE: the repository's copy is COPY, tacplus-dev/build's main holds LIVE
+  reset; mkdir -p "$STUB_CURL/route"
+  cp "$1" "$work/repo/stacks/gitlab/files/build.gitlab-ci.yml"
+  cp "$2" "$raw.1"; cp "$2" "$raw.2"
+  echo '{"key": "BUILD_TRIGGER_TOKEN", "value": "glptt-trigger-stub"}' > "$var"
+  echo '{"id": 4242, "web_url": "https://gitlab.com/tacplus-dev/build/-/pipelines/4242"}' > "$trig"; echo 201 > "$trig.code"
+  echo '{"id": "abc"}' > "$STUB_CURL/answer"; echo 201 > "$STUB_CURL/code"
+  rm -f "$work/applied"
+}
+apply_stub=$work/apply
+printf '#!/bin/sh\necho "$@" > %s\n' "$work/applied" > "$apply_stub"; chmod +x "$apply_stub"
+guard() { CI_JOB_ID=77 GITLAB_TOKEN=glpat-secret-stub "$work/repo/ci/build-ci.sh" guard "$apply_stub" gitlab > "$work/out" 2>&1; }
+refused='{"message": {"base": ["The pipeline did not run. Review the workflow:rules"]}}'
+b40=$here/tests/fixtures/build-ci/b40b42b.gitlab-ci.yml
+grep -qF '    - if: $BUILD_RELEASE && (' "$b40" && ok "the fixture is b40b42b's copy, its bare \$BUILD_RELEASE rule (tacplus-dev/looper#279)" ||
+  fail "tests/fixtures/build-ci/b40b42b.gitlab-ci.yml is not b40b42b's copy"
+grep -qE 'variable_project = "88136765", variable_key = "BUILD_TRIGGER_TOKEN"' "$here/stacks/gitlab/main.tf" &&
+  ok "guard reads the trigger's token from the variable the stack writes it to" || fail "stacks/gitlab/main.tf's trigger is not 88136765's BUILD_TRIGGER_TOKEN"
+
+# The issue's case: b40b42b's copy, which GitLab refused every manager's build on, is never written to main.
+guard_reset "$b40" "$file"
+echo "$refused" > "$trig"; echo 400 > "$trig.code"
+calls() { cat "$STUB_CURL/calls"; }
+form_of() { grep -n "^POST $api/trigger/pipeline\$" "$STUB_CURL/calls" | sed -n "${1}p" | cut -d: -f1; }
+if guard; then fail "guard, b40b42b: it passed: $(cat "$work/out")"; else
+  [ ! -e "$work/applied" ] && ok "guard, b40b42b's copy: GitLab creates no manager's build on it, so the apply does not run" ||
+    fail "guard, b40b42b: the apply ran"
+  grep -qF 'not applied, tacplus-dev/build keeps its file' "$work/out" && grep -qF 'The pipeline did not run' "$work/out" &&
+    ok "guard, b40b42b's copy: it says so, with GitLab's answer" || fail "guard, b40b42b, out: $(cat "$work/out")"
+fi
+n=$(grep -nxF "POST $api/repository/commits" "$STUB_CURL/calls" | cut -d: -f1)
+[ -n "$n" ] && jq -e --rawfile f "$b40" '.branch == "build-ci-try-77" and .start_branch == "main" and
+    .actions == [{action: "update", file_path: ".gitlab-ci.yml", content: $f}]' "$STUB_CURL/body.$n" > /dev/null &&
+  ok "guard: the copy goes to a scratch branch from main, build-ci-try-<job>" || fail "guard, commit: $(calls; cat "$STUB_CURL/body.${n:-0}")"
+! grep -qE "^(PUT|DELETE) $api/repository/files/" "$STUB_CURL/calls" && [ "$(grep -c "^POST $api/repository/commits\$" "$STUB_CURL/calls")" = 1 ] &&
+  ok "guard, b40b42b's copy: main's file is never written" || fail "guard, b40b42b, writes: $(calls)"
+t=$(form_of 1)
+[ -n "$t" ] && [ "$(sort "$STUB_CURL/form.$t")" = "$(printf '%s\n' 'inputs%5Bgates%5D=docs' 'inputs%5Brepo%5D=cloud' \
+    "inputs%5Bsha%5D=$(printf '0%.0s' {1..40})" 'inputs%5Bwait%5D=60' ref=build-ci-try-77 token=glptt-trigger-stub | sort)" ] &&
+  ok "guard: a manager's land call on the scratch branch, repo-looper's start_build's inputs, of no commit, the trigger's token" ||
+  fail "guard, the call: $(cat "$STUB_CURL/form.${t:-0}" 2>&1)"
+grep -qxF "DELETE $api/repository/branches/build-ci-try-77" "$STUB_CURL/calls" &&
+  ok "guard: the scratch branch is deleted, the build refused too" || fail "guard, branch: $(calls)"
+! grep -qF glptt-trigger-stub "$work/out" "$STUB_CURL/calls" "$STUB_CURL/headers" && ! grep -qF glpat-secret-stub "$work/out" "$STUB_CURL/calls" &&
+  ok "guard: the tokens in files, on no command line and in no output" || fail "guard, tokens: $(cat "$work/out")"
+
+# A copy GitLab builds on: tried, cancelled, applied, then tried on main, and nothing put back.
+guard_reset "$file" "$b40"
+cp "$file" "$raw.2"
+guard && [ "$(cat "$work/applied")" = gitlab ] && ok "guard, a copy GitLab builds on: the apply runs" || fail "guard, good: $(cat "$work/out")"
+[ "$(grep -cxF "POST $api/pipelines/4242/cancel" "$STUB_CURL/calls")" = 2 ] &&
+  [ "$(grep -c "^ref=" "$STUB_CURL/form.$(form_of 2)")" = 1 ] && grep -qxF ref=main "$STUB_CURL/form.$(form_of 2)" &&
+  ok "guard: each build cancelled once created, the second on main after the apply" || fail "guard, good, calls: $(calls)"
+! grep -qE "^PUT " "$STUB_CURL/calls" && ok "guard, a copy GitLab builds on main: nothing put back" || fail "guard, good, PUT: $(calls)"
+
+# Built on the scratch branch, but not on main after the apply: the previous file goes back, and the job fails.
+guard_reset "$file" "$b40"
+cp "$file" "$raw.2"
+cp "$trig" "$trig.1"; cp "$trig.code" "$trig.1.code"; echo "$refused" > "$trig.2"; echo 400 > "$trig.2.code"
+if guard; then fail "guard, refused on main: it passed: $(cat "$work/out")"; else
+  n=$(grep -nxF "PUT $api/repository/files/.gitlab-ci.yml" "$STUB_CURL/calls" | cut -d: -f1)
+  [ -n "$n" ] && jq -e --rawfile f "$b40" '.branch == "main" and .content == $f' "$STUB_CURL/body.$n" > /dev/null &&
+    grep -qF 'the previous .gitlab-ci.yml is written back' "$work/out" &&
+    ok "guard, no build on main after the apply: the previous file is written back, and it fails" || fail "guard, restore: $(cat "$work/out"; calls)"
+fi
+
+# Nothing to try: main has the copy; and an apply that wrote nothing is not tried on main.
+guard_reset "$file" "$file"
+guard && [ -e "$work/applied" ] && ! grep -qE "trigger/pipeline|repository/commits" "$STUB_CURL/calls" &&
+  ok "guard: main has the copy already, the apply runs untried" || fail "guard, same: $(cat "$work/out"; calls)"
+guard_reset "$file" "$b40"
+guard && [ "$(grep -c "trigger/pipeline" "$STUB_CURL/calls")" = 1 ] && grep -qF 'is as it was' "$work/out" &&
+  ok "guard: an apply that left main's file as it was is not tried again" || fail "guard, unchanged: $(cat "$work/out"; calls)"
+printf '#!/bin/sh\nexit 3\n' > "$work/fails"; chmod +x "$work/fails"
+guard_reset "$file" "$b40"
+CI_JOB_ID=77 GITLAB_TOKEN=x "$work/repo/ci/build-ci.sh" guard "$work/fails" > "$work/out" 2>&1; rc=$?
+[ "$rc" = 3 ] && ok "guard: the apply's failure is the job's" || fail "guard, failed apply: rc $rc, $(cat "$work/out")"
+reset
+! env -u GITLAB_TOKEN "$work/repo/ci/build-ci.sh" guard "$apply_stub" > "$work/out" 2>&1 && [ ! -s "$STUB_CURL/calls" ] &&
+  ok "guard: no GITLAB_TOKEN, no call, no apply" || fail "guard, no token: $(cat "$work/out")"
+
 # The pipeline: plan:gitlab checks and lints the copy before its plan, so a bad one is never applied.
 grep -qF 'ci_gcp && ci_gitlab && ci/build-ci.sh check && ci/build-ci.sh lint && ci/tofu.sh plan "$STACK"' "$here/ci/gitlab-project.gitlab-ci.yml" &&
   ok "plan:gitlab checks and lints it before the plan" || fail "ci/gitlab-project.gitlab-ci.yml: plan:gitlab does not run ci/build-ci.sh check and lint first"
+grep -qF 'ci_gcp && ci_gitlab && ci/build-ci.sh guard ci/tofu.sh apply "$STACK"' "$here/ci/gitlab-project.gitlab-ci.yml" &&
+  ok "apply:gitlab applies under guard (#125)" || fail "ci/gitlab-project.gitlab-ci.yml: apply:gitlab does not run its apply under ci/build-ci.sh guard"
 exit "$failed"
