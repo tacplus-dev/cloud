@@ -106,3 +106,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-27 looper issue STATE.md: Blocked on names closed #113 and tacplus-dev/cluster#65 (the runner manager's retirement, landed): the line is stale (#123)
 - 2026-11-27 looper issue looper VMs on the looper image of main-9f279d9: a local build's gates get a dockerd of their own (looper#267) (#122)
 - 2026-11-28 looper issue gitlab stack: a new build CI copy is applied without one real build being tried on it (35 min with every build refused, 2026-11-28) (#125)
+- 2026-11-28 looper issue gitlab stack: apply fails removing a locked project runner's enablement (403 Runner is locked) (#124)
