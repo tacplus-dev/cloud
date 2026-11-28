@@ -433,7 +433,7 @@ run "ci" {
   }
   # Without looper VMs (#108), no VM, no account, and no grant: the kicker resizes nothing, nobody reads the model token.
   assert {
-    condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && length(google_service_account.looper_vm) == 0 && length(google_project_iam_member.looper_vm_kicker) == 0 && length(google_project_iam_member.looper_vm_plan) == 0 && length(google_secret_manager_secret_iam_binding.looper_model_token) == 0
+    condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && length(google_service_account.looper_vm) == 0 && length(google_project_iam_member.looper_vm_kicker) == 0 && length(google_project_iam_member.looper_vm_plan) == 0 && length(google_project_iam_member.looper_vm_monitoring) == 0 && length(google_secret_manager_secret_iam_binding.looper_model_token) == 0
     error_message = "Without looper VMs, the plan makes one, an account, the kicker's resize or a reader of looper-model-token."
   }
 }
@@ -884,6 +884,11 @@ run "looper_vms" {
   assert {
     condition     = length(google_project_iam_member.looper_vm_plan) == 1 && google_project_iam_member.looper_vm_plan[0].role == "projects/tacplus-ci/roles/looperVmResizer" && endswith(google_project_iam_member.looper_vm_plan[0].member, ":main:true:looper-plan") && google_project_iam_member.looper_vm_plan[0].condition[0].expression == google_project_iam_member.looper_vm_kicker[0].condition[0].expression
     error_message = "The plan cannot read or start the looper VMs' groups, or can reach more than them."
+  }
+  # Its diagnosis reads, nothing it can change: the project's logs and its monitoring (#127: the VMs' CPU and memory).
+  assert {
+    condition     = [for m in concat(google_project_iam_member.looper_vm_logs, google_project_iam_member.looper_vm_monitoring) : [m.project, m.role, m.member]] == [["tacplus-ci", "roles/logging.viewer", google_project_iam_member.looper_vm_plan[0].member], ["tacplus-ci", "roles/monitoring.viewer", google_project_iam_member.looper_vm_plan[0].member]]
+    error_message = "The plan's identity does not read the ci project's logs and monitoring, or reads them with another role."
   }
   assert {
     condition     = alltrue([for m in concat(values(google_project_iam_member.hub_audit), values(google_project_iam_member.looper_vm_log)) : !strcontains(m.role, "looperVmResizer")])

@@ -173,6 +173,15 @@ resource "google_project_iam_member" "looper_vm_logs" {
   depends_on = [terraform_data.iam_ready]
 }
 
+# And its monitoring, read only (#127): the job's CPULOAD lines, each looper VM's CPU and memory over time.
+resource "google_project_iam_member" "looper_vm_monitoring" {
+  count      = length(var.looper_vms) > 0 ? 1 : 0
+  project    = google_project.ci.project_id
+  role       = "roles/monitoring.viewer"
+  member     = local.looper_vm_plan
+  depends_on = [terraform_data.iam_ready]
+}
+
 resource "google_compute_instance_template" "looper_vm" {
   for_each     = var.looper_vms
   project      = google_project.ci.project_id
