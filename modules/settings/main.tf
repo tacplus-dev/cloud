@@ -116,8 +116,8 @@ output "github_apps" {
       # alone (reserved_vms), so its status of main and its main-green are what a report cannot mint; tacplus-merger's
       # is the merger's machine alone, which runs no project code, and once the managers retire it is the only identity
       # that accepts and merges. Jody creates both apps (their IDs here then) and imports their keys (import true then).
-      tacplus-check  = { app_id = "", installation_id = "", import = false, namespace = false, environments = [], accounts = {}, projects = [] }
-      tacplus-merger = { app_id = "", installation_id = "", import = false, namespace = false, environments = [], accounts = {}, projects = [] }
+      tacplus-check  = { app_id = "5971174", installation_id = "186956773", import = true, namespace = false, environments = [], accounts = {}, projects = [] }
+      tacplus-merger = { app_id = "5971187", installation_id = "186956809", import = true, namespace = false, environments = [], accounts = {}, projects = [] }
     }
   }
 }
