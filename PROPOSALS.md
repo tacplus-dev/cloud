@@ -840,3 +840,11 @@ the looper then marks it `promoted` or `declined` here with the date.
   created, as tacplus-dev/looper#279's test lists them. Why: today it tries the land call alone, the one b40b42b's copy
   refused; a copy whose rules refuse only the nightly or a report would still be applied (repo-looper retries a
   report's build without `report`, so a refused report would only lose its slot, but a refused nightly runs nothing).
+- **Scope every security exception by `where`** (nightly scan, 2026-11-29). What: a `where` on each of the 16
+  `security-exceptions.yaml` entries that have none (GO-2026-5932 6179 6180 6443 6603 6610 6611 6612 6617 6860 6865
+  6866, GO-2025-3922, CVE-2026-95839, CVE-2026-97054, GHSA-q7gw-24fr-5p69), one entry per binary its reason names
+  (`bin/tofu`, `bin/tflint`, `bin/tflint.d/**/tflint-ruleset-google`, `bin/trivy`, gitleaks' and OSV-Scanner's, the
+  CI image's `gh`, docker CLI and buildx plugin), as #103 did for GO-2026-6975 (looper#182). Why: the build's security
+  report of 894daf0 (tacplus-dev/build job 18460100778, 2026-11-29) warns of each that it accepts its id in every file:
+  a provider or other shipped binary gaining the same advisory would be accepted unseen. The entries' renewal at their
+  2026-12-03 to 2026-12-23 expiries is the moment to split them.
