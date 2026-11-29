@@ -703,11 +703,6 @@ the looper then marks it `promoted` or `declined` here with the date.
   tacplus-dev/looper#249 posts: more CPUs for tacplus's only if its gate groups need them (a quota raise or fewer
   looper VM CPUs then: C4A is at 24 of 24), and the disks from the cache's use. Why: the sizes are what the quotas
   admit today, not a measurement.
-- **Reports' merge requests on, now the merger and the check are live** (looper, #111, 2026-11-27). What: once the
-  check machines have posted their first `looper/rolling-check` states and the merger's gate has opened on one, drop
-  `-e LOOPER_VM_MR=0` from `files/looper-vm.sh`, so a looper VM's report opens a merge request (looper#250) the merger
-  merges. Why: the decision's migration (steps 3 and 4) brings them up together; this change brings up the machines
-  first and leaves the land path as it is until they are seen working.
 - **The orchestrator's question without a clone per check** (looper, #111, 2026-11-27). What: `looper-check needed`
   fetches main into the merger's cache (`needed/`) to read its build pin; a forge-only form (main's head and its
   `build.lock` through the API) would keep the merger's 30 GB disk from holding every repository's clone. Why: the

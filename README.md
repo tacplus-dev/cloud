@@ -1171,8 +1171,8 @@ binding). The build containers on the check machines cannot reach their metadata
 mint the check's status or a merge. The checks share one key, whose login the merger's gate trusts
 (`LOOPER_CHECK_LOGIN`); a merger's own key, once it has one, no job, account or other machine may sign with. A check
 machine's account may also stop its own group's VM, and the merger's start the check machines' (`looperVmResizer`,
-conditioned on the groups' names). Until the check has been seen working, the looper VMs' reports still land through
-the manager (`LOOPER_VM_MR=0`; PROPOSALS.md).
+conditioned on the groups' names). A looper VM's report opens a merge request (looper#250), which the merger merges on
+the check's gate (`LOOPER_VM_MR=0` removed 2026-11-29, #128).
 
 ## Certificates
 
