@@ -43,6 +43,7 @@ Nothing built yet. The design is approved (tacplus-dev/roadmap#2, 2026-11-02).
 - Register the nightly runner (arm64, build-nightly) and its token secret gitlab-runner-nightly (#116; tacplus-dev/cluster#46). Hub, on its recommendation with Jody's standing agreement (tp-act-on-recommendations), 2026-11-26.
 - tacplus-dev/build admits fleet-seatrials' job token, its pipeline user as Reporter, and holds seatrials' trigger token scoped to one environment (#117; tacplus-dev/looper#262). Hub, on its recommendation with Jody's standing agreement (tp-act-on-recommendations), 2026-11-26.
 - The build CI copy at looper's BUILD_NIGHTLY_TAGS (arm64, build-nightly), once the nightly runner is online (#121; tacplus-dev/looper#220). Hub, on its recommendation with Jody's standing agreement (tp-act-on-recommendations), 2026-11-26.
+- GitLab runners for every pipeline on multi-zone VMs in tacplus-ci, out of the deployment cluster (#130; step 6 of decisions/looper-build-vms-2026-11-24.md, Jody's approved decision).
 
 ## Later
 - `prod`: its project, the `cloud-prod-pipeline` identity and the `apply-prod` gate, when Jody says production is next (`tacplus-dev/roadmap:PRODUCTION.md`).
