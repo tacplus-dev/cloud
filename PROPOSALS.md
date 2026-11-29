@@ -843,3 +843,14 @@ the looper then marks it `promoted` or `declined` here with the date.
   report of 894daf0 (tacplus-dev/build job 18460100778, 2026-11-29) warns of each that it accepts its id in every file:
   a provider or other shipped binary gaining the same advisory would be accepted unseen. The entries' renewal at their
   2026-12-03 to 2026-12-23 expiries is the moment to split them.
+- **GitLab runners for every pipeline on multi-zone VMs in tacplus-ci** (looper, #130, 2026-11-29; step 6 of
+  tacplus-dev/roadmap decisions/looper-build-vms-2026-11-24.md): `promoted` 2026-11-29 (ROADMAP.md, 01fe7d5), not
+  built yet; the design's 7 questions on #130 are open. What: a runner-VM kind in the ci module (COS arm64, no SSH, a
+  regional instance group over the zones that offer its machine, the docker executor, its token from Secret Manager,
+  the metadata server blocked to jobs), in three classes by today's tag sets: `ci-infra` (`infra`, protected refs
+  only), `ci-control` (`control`, `kick`, `build-light`) and `ci-build` (`build`, `build-report`, `nightly`, spot).
+  The gitlab stack registers them paused, and each class is switched over in one commit that pauses the in-cluster
+  runners with the same tags. Then the spot and looper pools and cluster's `gitlab-runner/` go, and `normal` is sized
+  from the deployments' measured requests. Why: on 2026-11-29 a stockout in one zone of a cluster pool failed cloud's
+  `security` job 6 times and seatrials' `tools` job, which blocked every apply, the pool's own fix (#129) included.
+  Today the `cloud`, `cluster` and `deploy` jobs also run inside the cluster they apply.
