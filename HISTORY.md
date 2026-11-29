@@ -108,3 +108,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-28 looper issue gitlab stack: a new build CI copy is applied without one real build being tried on it (35 min with every build refused, 2026-11-28) (#125)
 - 2026-11-28 looper issue gitlab stack: apply fails removing a locked project runner's enablement (403 Runner is locked) (#124)
 - 2026-11-28 looper issue The looper plan identity cannot read Cloud Monitoring: the looper VMs' CPU and memory cannot be reported (#127)
+- 2026-11-29 looper issue gitlab stack: the build CI copy at looper 01a67d3 (the context input, looper/gates), then LOOPER_VM_MR on again (looper#285) (#128)
