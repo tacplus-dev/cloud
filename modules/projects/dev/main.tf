@@ -185,8 +185,8 @@ resource "google_container_cluster" "dev" {
   depends_on = [google_project_iam_member.nodes]
 }
 
-# The zones of the region that offer the build pool's machine type (#85), as Compute Engine lists them in the project:
-# the build pool spreads over them. Read at plan, by the project's ID and not through the project or the IAM gate:
+# The zones of the region that offer the build pool's machine type (#85), and the looper pool's (#129), as Compute
+# Engine lists them in the project: each pool spreads over its own. Read at plan, by the project's ID and not through the project or the IAM gate:
 # a pool's zones are its for_each, which must be known then (a project not yet made has none to read).
 data "google_compute_zones" "region" {
   project = var.project_id
@@ -201,17 +201,28 @@ data "google_compute_machine_types" "spot" {
   filter   = "name = \"${var.cluster.spot.machine_type}\""
 }
 
+data "google_compute_machine_types" "looper" {
+  for_each = toset(data.google_compute_zones.region.names)
+  project  = var.project_id
+  zone     = each.key
+  filter   = "name = \"${var.cluster.looper.machine_type}\""
+}
+
 # The nodes (decisions/cluster-node-pools-2026-11-03.md): private, Container-Optimized OS, arm64 (Axion C4A). The normal
 # pool, fixed and on demand, runs the platform in the cluster's zone; the build pool, spot and from 0, runs build pods
-# only: they alone tolerate its taint (tacplus-dev/cluster#6); the looper pool, on demand and from 0 in the cluster's
-# zone, runs the looper runs that overflow the normal nodes (the control runner's job pods alone tolerate its taint,
-# tacplus-dev/cluster#47) and empties back to 0 when they end (#95, the decision's addendum of 2026-11-22): on demand,
+# only: they alone tolerate its taint (tacplus-dev/cluster#6); the looper pool, on demand and from 0 over the region's
+# zones with its machine type, runs the looper runs that overflow the normal nodes (the control runner's job pods alone
+# tolerate its taint, tacplus-dev/cluster#47) and empties back to 0 when they end (#95, the decision's addendum of 2026-11-22): on demand,
 # as a looper run lasts hours and spot would preempt it. The pools share the rest.
 # The build pool spreads over every zone of the region with its machine type (#85): on 2026-11-20 spot c4a ran out in
 # us-central1-a, its only zone, and gates pods waited Pending at 2 nodes of 5. Its maximum is the pool's in all zones
 # (total_max), not each zone's, and GKE makes each node in whichever zone has the capacity (location policy ANY).
+# The looper pool spreads the same way (#129): on 2026-11-29 c4a ran out in us-central1-a, then its only zone, and the
+# overflowing security job of a cloud pipeline waited Pending until its runner gave up. Its maximum stays the pool's in
+# all zones, so the regional quota preferences and the control runner's concurrent count it unchanged.
 locals {
-  spot_zones = sort([for z, t in data.google_compute_machine_types.spot : z if length(t.machine_types) > 0])
+  spot_zones   = sort([for z, t in data.google_compute_machine_types.spot : z if length(t.machine_types) > 0])
+  looper_zones = sort([for z, t in data.google_compute_machine_types.looper : z if length(t.machine_types) > 0])
   pools = {
     normal = {
       machine_type   = var.cluster.normal.machine_type
@@ -234,8 +245,8 @@ locals {
     looper = {
       machine_type   = var.cluster.looper.machine_type
       node_count     = null
-      node_locations = null
-      autoscaling    = { total_min = 0, total_max = var.cluster.looper.max_nodes, location_policy = "BALANCED" }
+      node_locations = local.looper_zones
+      autoscaling    = { total_min = 0, total_max = var.cluster.looper.max_nodes, location_policy = "ANY" }
       spot           = false
       labels         = { looper = "true" }
       taints         = [{ key = "looper", value = "true", effect = "NO_SCHEDULE" }]
@@ -268,7 +279,7 @@ resource "google_container_node_pool" "pool" {
   lifecycle {
     precondition {
       condition     = try(length(each.value.node_locations), 1) > 0
-      error_message = "No zone of ${var.region} offers ${var.cluster.spot.machine_type}: the build pool has nowhere to make a node."
+      error_message = "No zone of ${var.region} offers ${each.value.machine_type}: the ${each.key} pool has nowhere to make a node."
     }
   }
   network_config {

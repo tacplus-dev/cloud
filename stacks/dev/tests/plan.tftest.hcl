@@ -4,8 +4,8 @@
 # The dev stack's plan under a stub parent folder, with an empty project (mock providers: no credentials, no
 # cloud): the stack plans, and its module, with the stack's inputs, gives the arm64 cluster (private COS nodes: a normal
 # pool of 3 x c4a-standard-2 on demand, a spot build pool of c4a-standard-4 from 0 to 3, labelled and tainted
-# spot=true, #7, over the region's zones with c4a, #85, and a looper pool of c4a-standard-2 on demand from 0 to 2 in the
-# cluster's zone, labelled and tainted looper=true, #95), the dev zone and the
+# spot=true, #7, over the region's zones with c4a, #85, and a looper pool of c4a-standard-2 on demand from 0 to 2,
+# labelled and tainted looper=true, #95, over the region's zones with its machine type, #129), the dev zone and the
 # cluster pipeline's identity, federated from tacplus-dev/cluster's protected main alone, and each deployment's
 # certificate secrets and _acme-challenge zone, which only its pipeline's identity reads and writes (#6), and the
 # gateway's one global address, kept from destruction (ci/policy.sh checks prevent_destroy and that no other external
@@ -272,6 +272,11 @@ run "dev" {
     target = data.google_compute_machine_types.spot["us-central1-c"]
     values = { machine_types = [] }
   }
+  # And one without the looper pool's (#129).
+  override_data {
+    target = data.google_compute_machine_types.looper["us-central1-b"]
+    values = { machine_types = [] }
+  }
   # Each account its own member, so that a binding's members show whose they are.
   override_resource {
     target = google_service_account.deploy["seatrials"]
@@ -339,16 +344,22 @@ run "dev" {
     condition     = output.cluster.spot_label == { spot = "true" } && output.cluster.spot_taint == { key = "spot", value = "true", effect = "NO_SCHEDULE" }
     error_message = "The module does not give the build pool's label and taint."
   }
-  # The looper runs' overflow (#95): on demand (a looper run lasts hours; spot would preempt it), from 0 to 2 in the
-  # cluster's zone, labelled and tainted looper=true so that only the control runner's job pods land there and it
+  # The looper runs' overflow (#95): on demand (a looper run lasts hours; spot would preempt it), from 0 to 2 in all
+  # its zones, labelled and tainted looper=true so that only the control runner's job pods land there and it
   # empties back to 0 (tacplus-dev/cluster#47).
   assert {
     condition     = google_container_node_pool.pool["looper"].node_config[0].machine_type == "c4a-standard-2" && !google_container_node_pool.pool["looper"].node_config[0].spot && google_container_node_pool.pool["looper"].autoscaling[0].total_min_node_count == 0 && google_container_node_pool.pool["looper"].autoscaling[0].total_max_node_count == 2 && google_container_node_pool.pool["looper"].autoscaling[0].min_node_count == null && google_container_node_pool.pool["looper"].autoscaling[0].max_node_count == null
     error_message = "The looper pool is not c4a-standard-2 on demand, from 0 to 2."
   }
+  # A zone out of c4a fails no overflowing job (#129): the pool spreads over the region's zones that offer its own
+  # machine type (us-central1-b does not, here; us-central1-c does), and GKE makes each node where there is capacity.
   assert {
-    condition     = google_container_node_pool.pool["looper"].location == "us-central1-a" && length(google_container_node_pool.pool["looper"].node_locations) == 0 && google_container_node_pool.pool["looper"].node_config[0].disk_type == "hyperdisk-balanced" && google_container_node_pool.pool["looper"].node_config[0].disk_size_gb == 100
-    error_message = "The looper pool is not in us-central1-a alone, on a 100 GB Hyperdisk Balanced disk a node."
+    condition     = toset(google_container_node_pool.pool["looper"].node_locations) == toset(["us-central1-a", "us-central1-c", "us-central1-f"]) && google_container_node_pool.pool["looper"].autoscaling[0].location_policy == "ANY"
+    error_message = "The looper pool does not spread over the zones of us-central1 with c4a-standard-2 (a, c and f), location policy ANY."
+  }
+  assert {
+    condition     = google_container_node_pool.pool["looper"].location == "us-central1-a" && google_container_node_pool.pool["looper"].node_config[0].disk_type == "hyperdisk-balanced" && google_container_node_pool.pool["looper"].node_config[0].disk_size_gb == 100
+    error_message = "The looper pool is not the zonal cluster's, on a 100 GB Hyperdisk Balanced disk a node."
   }
   assert {
     condition     = google_container_node_pool.pool["looper"].node_config[0].labels["looper"] == "true" && length(google_container_node_pool.pool["looper"].node_config[0].taint) == 1 && google_container_node_pool.pool["looper"].node_config[0].taint[0].key == "looper" && google_container_node_pool.pool["looper"].node_config[0].taint[0].value == "true" && google_container_node_pool.pool["looper"].node_config[0].taint[0].effect == "NO_SCHEDULE" && !contains(keys(google_container_node_pool.pool["normal"].node_config[0].labels), "looper") && !contains(keys(google_container_node_pool.pool["spot"].node_config[0].labels), "looper")
@@ -931,6 +942,72 @@ run "empty_looper_pool_refused" {
     }
   }
   expect_failures = [var.cluster]
+}
+
+# The looper pool has a zone to make a node in (#129): none of the region's zones offers its machine type here.
+run "looper_pool_without_zone_refused" {
+  command = plan
+  module {
+    source = "../../modules/projects/dev"
+  }
+  variables {
+    project_id      = "tacplus-dev"
+    name            = "tacplus dev"
+    folder          = "folders/444"
+    billing_account = "000000-111111-222222"
+    region          = "us-central1"
+    cluster = {
+      name            = "dev"
+      zone            = "us-central1-a"
+      release_channel = "REGULAR"
+      disk_gb         = 100
+      normal          = { machine_type = "c4a-standard-2", nodes = 3 }
+      spot            = { machine_type = "c4a-standard-4", max_nodes = 3 }
+      looper          = { machine_type = "c4a-standard-2", max_nodes = 2 }
+    }
+    network = {
+      nodes         = "10.20.0.0/20"
+      pods          = "10.24.0.0/14"
+      services      = "10.28.0.0/20"
+      control_plane = "172.16.0.0/28"
+    }
+    dns = { zone = "dev-tacplus-dev", domain = "dev.tacplus.dev." }
+    zone = {
+      zone   = "tacplus-dev"
+      domain = "tacplus.dev."
+      records = [
+        { name = "tacplus.dev.", type = "A", ttl = 3600, rrdatas = ["185.199.108.153"] },
+        { name = "www.tacplus.dev.", type = "CNAME", ttl = 3600, rrdatas = ["tacplus-dev.github.io."] },
+      ]
+    }
+    cluster_pipeline = {
+      account_id     = "cluster-admin-pipeline"
+      gitlab_project = "tacplus-dev/cluster"
+      pool           = "gitlab-com"
+      provider       = "tacplus-dev-cluster"
+      registry       = "ci-images"
+    }
+    deployments = {
+      seatrials = { gitlab_project = "tacplus-dev/fleet-seatrials", environment = "seatrials", domain = "tacplus.dev", hostnames = ["seatrials.tacplus.dev", "idp.test.tacplus.dev"], account_id = "seatrials-deploy", wif_provider = "tacplus-dev-fleet-seatrials" }
+    }
+  }
+  override_data {
+    target = data.google_compute_machine_types.looper["us-central1-a"]
+    values = { machine_types = [] }
+  }
+  override_data {
+    target = data.google_compute_machine_types.looper["us-central1-b"]
+    values = { machine_types = [] }
+  }
+  override_data {
+    target = data.google_compute_machine_types.looper["us-central1-c"]
+    values = { machine_types = [] }
+  }
+  override_data {
+    target = data.google_compute_machine_types.looper["us-central1-f"]
+    values = { machine_types = [] }
+  }
+  expect_failures = [google_container_node_pool.pool]
 }
 
 run "shared_environment_refused" {
