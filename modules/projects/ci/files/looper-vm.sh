@@ -147,16 +147,16 @@ run() {
     kicker=$!
   fi
   log "starting $image for ${work[*]}"
-  # A report's --land opens a merge request (looper#250), which the merger merges on the rolling check's gate: both
-  # live since 2026-11-29 (the first rolling check green on tacplus 3b0e395; tacplus-dev/roadmap
-  # decisions/agentic-dev-flow-2026-11-25.md).
+  # LOOPER_VM_MR=0: a report's --land still queues with the manager. The looper's merge requests (looper#250) are
+  # merged by nobody until the merger and the rolling check are live together (tacplus-dev/roadmap
+  # decisions/agentic-dev-flow-2026-11-25.md); this goes when they are.
   # Docker's gcplogs driver sends the container's output to Cloud Logging as it is written (the VM's account is a
   # logWriter): with --rm, a container that dies at once took its log with it before the agent read it.
   docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false \
     "${socket[@]}" \
     -v "$cache:/var/lib/looper-cache" \
     -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST="$cache" -e LOOPER_VM_REPO="${repo:-$org}" \
-    "${env[@]}" \
+    -e LOOPER_VM_MR=0 "${env[@]}" \
     "$image" looper-vm "${work[@]}"
   local rc=$?
   [ -z "$kicker" ] || kill "$kicker" 2>/dev/null

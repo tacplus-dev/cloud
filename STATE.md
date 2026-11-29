@@ -365,8 +365,8 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by th
   `looperVmResizer` alone, `targetStatus` in gcloud's list, and the in-image `looper-check needed` run as the
   merger's app. **Before a check runs:** `tacplus-manager` needs Commit statuses and Pull requests (read and write)
   for the check's token (tacplus-dev/looper#249; PROPOSALS.md); until then a started check machine fails, stops after
-  its fifth failure in a row, and the merger's machine backs off (15 minutes, doubled, to 6 hours). Reports open merge requests (`LOOPER_VM_MR=0` removed 2026-11-29, once the first
-  rolling check was seen green on tacplus 3b0e395).
+  its fifth failure in a row, and the merger's machine backs off (15 minutes, doubled, to 6 hours). Reports still land through the manager (`LOOPER_VM_MR=0`) until the check is seen
+  working (PROPOSALS.md).
 - **The public entry: a TCP proxy, TLS passed through (#21):** the dev stack's `load-balancer.tf` makes Google's global
   external proxy Network Load Balancer on the address `gateway` (decisions/network-exposure-2026-11-03.md, addendum "we
   terminate TLS, not the cloud"): per listener of `modules/settings` `load_balancer`, a forwarding rule
