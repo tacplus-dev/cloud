@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by the looper (#125).
+Overwritten to stay current (loopers and agents). Last updated: 2026-11-29 by the looper (#129).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -29,7 +29,7 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by th
 - **Works (#1):** `bootstrap/bootstrap.sh` (the folder and project `bootstrap`, the state bucket,
   `cloud-admin-pipeline` with its rights and its WIF from `tacplus-dev/cloud`'s protected main, the empty secrets;
   idempotent, refuses what differs, `--dry-run`; reads a folder listed by its bare ID as gcloud now lists it, #14); the stacks `folder` (folders `ci` and `dev`, readers), `ci` (the looper VMs and the reserved machines on the network
-  `runners` and its NAT, no runner pool since #113, below; the build cache, the GitHub Apps' import-only KMS keys and their federation, #19 below), `dev` (GKE Axion cluster, private COS nodes in a normal and a spot pool (#7, below; the looper pool gone, #114), `dev.tacplus.dev` zone,
+  `runners` and its NAT, no runner pool since #113, below; the build cache, the GitHub Apps' import-only KMS keys and their federation, #19 below), `dev` (GKE Axion cluster, private COS nodes in a normal, a spot and a looper pool (#7, below; the looper pool back, 9a50d7e, and over the region, #129), `dev.tacplus.dev` zone,
   `cluster-admin-pipeline` for tacplus-dev/cluster) and `gitlab` (this project's protected main, environments and
   variables from Secret Manager by version; the in-cluster `infra` runner, #64, unpaused at the switch-over, #66, and `kick`, #81, `build-report`, #93, `build-light`, #100, `manager`, #106, and `nightly`, #116, runners); the GitLab pipeline (checks on every
   push, plan per stack saved, apply of exactly that plan automatically on main, nightly drift filing an issue, never
@@ -164,6 +164,15 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-28 by th
   providers); not yet seen live: `apply:dev` deleting the pool and lowering the preferences. Left (#114): steps 2 and
   3 (the spot pool, then the in-cluster runners and namespace `ci`) when the merge train retires
   (tacplus-dev/looper#249, #251), and step 4, the 3 nodes sized from the deployments' measured requests.
+  Reverted on 2026-11-27 (9a50d7e, Jody): the in-cluster runners' job pods still overflow the normal nodes, so the
+  `looper` pool is back, c4a-standard-2 on demand from 0 to 2, labelled and tainted `looper=true`.
+- **The looper pool over the region (#129):** on 2026-11-29 a cloud pipeline's `security` job (4Gi, which overflows
+  to the `looper` pool) failed three times (`runner_system_failure`) as c4a ran out in us-central1-a, the pool's only
+  zone ("GCE out of resources"). The pool now spreads over every zone of the region whose machine types include its
+  own, read as the build pool's are (#85), with location policy `ANY`; `total_max_node_count` stays 2 in all zones,
+  so the quota preferences and tacplus-dev/cluster's `pool.yaml` are unchanged. The normal pool stays in the
+  cluster's zone. Tested with the dev plan test (mock providers: a zone without the pool's machine type left out, and
+  no zone at all refused); not yet seen live: `apply:dev`, then a looper node made outside us-central1-a.
 - **The one public IP and tacplus.dev's zone (#13):** the dev stack reserves the global external IPv4 address `gateway`
   (`prevent_destroy`) for the load balancer (its TCP proxy, #21), and holds tacplus.dev's zone `tacplus-dev` (DNSSEC on), written
   only by this pipeline: the records copied from the zone in jody1-328023 (`modules/settings`, `zone`), each deployment's
