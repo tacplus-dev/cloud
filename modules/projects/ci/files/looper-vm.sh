@@ -277,8 +277,13 @@ kick() {
     fi
     [ "$(field targetSize "$g")" = 0 ] || continue
     stopped=$(field targetStoppedSize "$g")
+    # Named, its output in Cloud Logging as the merger's (#132): the machine's events tell its exits (1 is "no check is
+    # needed") from the merger's container, looper-vm's, and its reasons ("no token of the merger") are kept. The
+    # attached run still writes its output to needed.log, whose last line the kick logs.
+    docker rm -f looper-vm-needed >/dev/null 2>&1
     # shellcheck disable=SC2086 # args: --repo NAME, or --org ORG [--except NAME,...], checked above
-    docker run --rm --network host --log-driver=none -v "$cache:/var/lib/looper-cache" -e LOOPER_VM=1 -e LOOPER_FORGE=github \
+    docker run --rm --name looper-vm-needed --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false \
+      -v "$cache:/var/lib/looper-cache" -e LOOPER_VM=1 -e LOOPER_FORGE=github \
       -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CHECK_DIR=/var/lib/looper-cache/needed "${env[@]}" \
       "$image" bash -c "$needed_script" needed $args > "$state/needed.log" 2>&1
     rc=$?
