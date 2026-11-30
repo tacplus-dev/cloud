@@ -854,3 +854,16 @@ the looper then marks it `promoted` or `declined` here with the date.
   from the deployments' measured requests. Why: on 2026-11-29 a stockout in one zone of a cluster pool failed cloud's
   `security` job 6 times and seatrials' `tools` job, which blocked every apply, the pool's own fix (#129) included.
   Today the `cloud`, `cluster` and `deploy` jobs also run inside the cluster they apply.
+- **SeaBeam's deployment on the dev cluster** (looper, #131, 2026-11-30; design on #131, 6 questions open). What: a
+  `seabeam` entry in `modules/settings` `deployments` (`gitlab_project` `seabeam/fleet`, `dev.seabeam.net`,
+  `seabeam-deploy`, `seabeam-init-secrets`, no images, environment accounts or llmproxy), whose provider also pins
+  the project's numeric ID (`gitlab_project_id`: the path is another group's); `dns.tf` writing no A record for a
+  domain outside `tacplus.dev` and an output `external_dns` of what seabeam/cloud commits (the A record, the NS
+  delegation of `_acme-challenge.<domain>`); a 443 listener of its own (recommended: a second global address
+  `gateway-seabeam`, as a TCP proxy does not route by SNI, which amends the one-public-IP decision; or a second port,
+  or an SNI router in the cluster); and a runner its jobs reach the private control plane from (recommended: a
+  project runner of `seabeam/fleet` in the cluster, its token by hand into `gitlab-runner-seabeam`: `infra` is a
+  tacplus-dev group runner). The nodes' account for seabeam/cloud's reader grant is
+  `gke-nodes@tacplus-dev.iam.gserviceaccount.com`. Why: SeaBeam's platform-only fleet, deployed by pipeline with
+  sign-in, is the go/no-go of 2026-12-06 for the 2026-12-15 soft launch; nothing of seatrials' changes. Capacity of
+  the 3 normal nodes is unmeasured and Jody's call.
