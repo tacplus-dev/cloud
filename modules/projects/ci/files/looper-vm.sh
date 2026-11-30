@@ -13,8 +13,11 @@
 # (NAME=VALUE a line, LOOPER_* alone: its GitHub App's IDs, the check's login), and for the merger looper-checks, the
 # check machines it starts (GROUP --repo NAME, or GROUP --org ORG [--except NAME,...], a line); and looper-ghcr-mirror
 # (#134), the pull-through cache of ghcr.io (<region>-docker.pkg.dev/<project>/<repository>), where looper-image is
-# already, and which the container is told (LOOPER_GHCR_MIRROR) for its builds' images. No secret is in the
-# metadata or here: the container fetches its own credentials as the VM's service account.
+# already, and which the container is told (LOOPER_GHCR_MIRROR) for its builds' images; and the project's metadata
+# looper-crates-mirror (#136), Cargo's registry URL of the crates.io proxy (sparse+https://<service>.run.app/index/),
+# which the container is told (LOOPER_CRATES_MIRROR) for its builds' crates: the project's, as the URL is known only
+# once the proxy is made, and an unknown in a template's metadata hides all of it from ci/policy.sh's plan check. No
+# secret is in the metadata or here: the container fetches its own credentials as the VM's service account.
 #
 #   looper-vm.sh run    ExecStart: the cache directory, made usable or made again, never waited on (point 3); the
 #                       containers the main one starts through the socket (its builds, on Docker's bridge) cut off
@@ -53,6 +56,8 @@ log() { echo "looper-vm: $*"; }
 
 # metadata KEY: an attribute of the VM, empty when it has none.
 metadata() { curl -sf --max-time 10 --retry 3 -H 'Metadata-Flavor: Google' "$md/instance/attributes/$1" || true; }
+# project_metadata KEY: an attribute of the VM's project, empty when it has none.
+project_metadata() { curl -sf --max-time 10 --retry 3 -H 'Metadata-Flavor: Google' "$md/project/attributes/$1" || true; }
 
 # The VM's account's access token, empty when the metadata server gives none.
 vm_token() {
@@ -111,7 +116,7 @@ cache_exec() {
 }
 
 run() {
-  local repo org except image role mirror try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
+  local repo org except image role mirror crates try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
   mkdir -p "$state" && rm -f "$state/stopping" "$state/idle"
   repo=$(metadata looper-repo) org=$(metadata looper-org) except=$(metadata looper-except) image=$(metadata looper-image)
   role=$(metadata looper-role)
@@ -147,6 +152,12 @@ run() {
     env+=(-e "LOOPER_GHCR_MIRROR=$mirror")
   elif [ -n "$mirror" ]; then
     log "looper-ghcr-mirror [$mirror] is no Artifact Registry repository: left out"
+  fi
+  crates=$(project_metadata looper-crates-mirror)
+  if [[ $crates =~ ^sparse\+https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.run\.app/index/$ ]]; then
+    env+=(-e "LOOPER_CRATES_MIRROR=$crates")
+  elif [ -n "$crates" ]; then
+    log "looper-crates-mirror [$crates] is no Cloud Run sparse registry: left out"
   fi
   registry_auth "$image"
   cache_ready

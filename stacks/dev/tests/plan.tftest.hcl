@@ -41,6 +41,9 @@ mock_provider "google" {
   mock_resource "google_iam_workload_identity_pool" {
     defaults = { name = "projects/555/locations/global/workloadIdentityPools/gitlab-com" }
   }
+  mock_resource "google_cloud_run_v2_service" {
+    defaults = { uri = "https://crates-333.us-central1.run.app" }
+  }
   # us-central1's zones, each offering every machine type (a run overrides a zone without).
   mock_data "google_compute_zones" {
     defaults = { names = ["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-f"] }
@@ -95,6 +98,11 @@ run "stack" {
   assert {
     condition     = output.deployments["seatrials"].registry == "us-central1-docker.pkg.dev/tacplus-dev/seatrials" && output.deployments["seatrials"].build.bucket == "gs://tacplus-dev-seatrials-build" && keys(output.deployments["seatrials"].environment_accounts) == ["test-idp"]
     error_message = "The stack does not give seatrials its registry, its build bucket and the test IdP's account."
+  }
+  # The crates.io proxy (#136): Cargo's registry URL for it, which tacplus-dev/cluster's CI jobs replace crates-io with.
+  assert {
+    condition     = output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/"
+    error_message = "The stack does not give the crates.io proxy's registry URL, sparse+<its run.app URL>/index/."
   }
   # The pull-through cache of ghcr.io (#134): the prefix tacplus-dev/cluster's images move to.
   assert {
@@ -230,6 +238,7 @@ run "dev" {
     # As the stack gives GCP_QUOTA_CONTACT (#88).
     quota_contact = "jody@example.com"
     ghcr_cache    = { repository = "ghcr", days = 14 }
+    crates_cache  = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
   }
 
   # The quotas the pools need (#88), as Cloud Quotas preferences of tacplus-dev in the region, computed from the pools:
@@ -565,6 +574,11 @@ run "dev" {
   assert {
     condition     = google_artifact_registry_repository_iam_binding.ghcr[0].role == "roles/artifactregistry.reader" && google_artifact_registry_repository_iam_binding.ghcr[0].members == toset(["serviceAccount:gke-nodes@tacplus-dev.iam.gserviceaccount.com"]) && google_artifact_registry_repository_iam_binding.ghcr[0].repository == "ghcr" && output.ghcr_cache == "us-central1-docker.pkg.dev/tacplus-dev/ghcr"
     error_message = "The dev project's ghcr.io cache is not read by the nodes alone, or the module does not give its prefix us-central1-docker.pkg.dev/tacplus-dev/ghcr."
+  }
+  # The crates.io proxy (#136; modules/crates-cache, tested in the ci stack): the module gives its registry URL.
+  assert {
+    condition     = output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/"
+    error_message = "The dev module does not give the crates.io proxy's registry URL."
   }
   assert {
     condition     = alltrue([for b in values(google_artifact_registry_repository_iam_binding.deploy) : !contains(b.members, "serviceAccount:cluster-admin-pipeline@tacplus-dev.iam.gserviceaccount.com")])

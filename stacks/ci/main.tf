@@ -88,6 +88,8 @@ module "ci" {
   reserved_vms = { for k, v in module.settings.reserved_vms : k => merge(v, { app_id = module.settings.github_apps.apps[v.key].app_id, installation_id = module.settings.github_apps.apps[v.key].installation_id }) }
   # The pull-through cache of ghcr.io (#134): the VMs pull their ghcr.io images through it, off the NAT.
   ghcr_cache = module.settings.ghcr_cache
+  # The crates.io caching proxy (#136): the Rust builds fetch crates through it, off the NAT.
+  crates_cache = module.settings.crates_cache
   # The release registry (#115): its readers are the deployments' identities, in the dev project, written out.
   releases = {
     repository     = module.settings.releases.repository
@@ -182,4 +184,9 @@ output "looper_variables" {
     LOOPER_REPORT_APP_ID           = module.settings.github_apps.apps["tacplus-looper"].app_id
     LOOPER_REPORT_INSTALLATION_ID  = module.settings.github_apps.apps["tacplus-looper"].installation_id
   }
+}
+
+# The crates.io caching proxy (#136): Cargo's registry URL for it, the looper VMs' builds (LOOPER_CRATES_MIRROR).
+output "crates_cache" {
+  value = module.ci.crates_cache
 }

@@ -26,6 +26,7 @@ resource "google_project_service" "service" {
     "iamcredentials.googleapis.com",
     "logging.googleapis.com",
     "monitoring.googleapis.com",
+    "run.googleapis.com",
     "secretmanager.googleapis.com",
     "storage.googleapis.com",
     "sts.googleapis.com",
@@ -58,6 +59,7 @@ locals {
     "iam.serviceAccounts.create",
     "iam.workloadIdentityPools.create",
     "resourcemanager.projects.setIamPolicy",
+    "run.services.create",
     "secretmanager.secrets.create",
     "storage.buckets.create",
   ]

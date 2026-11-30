@@ -318,5 +318,21 @@ looper run
 [ "$rc" = 0 ] && ! grep -q LOOPER_GHCR_MIRROR "$stub/docker" && grep -qF 'looper-ghcr-mirror [ghcr.io/x; rm -rf /] is no Artifact Registry repository: left out' "$work/out" &&
   ok "a looper-ghcr-mirror that is no Artifact Registry repository is left out, said" || fail "a bad mirror: $(cat "$stub/docker")"
 
+# The crates.io proxy (#136): the container is told Cargo's registry URL for it (LOOPER_CRATES_MIRROR), the project's
+# metadata looper-crates-mirror if it is a sparse registry on run.app; anything else there is left out, said.
+crates='sparse+https://crates-333.us-central1.run.app/index/'
+world "$image"
+mkdir -p "$stub/project-attributes" && printf %s "$crates" > "$stub/project-attributes/looper-crates-mirror"
+looper run
+[ "$rc" = 0 ] && grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus -e LOOPER_CRATES_MIRROR=$crates $image looper-vm --repo tacplus" "$stub/docker" &&
+  ok "the container is told the crates.io proxy, LOOPER_CRATES_MIRROR" || fail "the crates proxy's container: exit $rc, $(cat "$stub/docker")"
+for bad in 'https://crates-333.us-central1.run.app/index/' 'sparse+http://crates-333.us-central1.run.app/index/' 'sparse+https://crates.example.com/index/' 'sparse+https://x.run.app/index/ -e X=1'; do
+  world "$image"
+  mkdir -p "$stub/project-attributes" && printf %s "$bad" > "$stub/project-attributes/looper-crates-mirror"
+  looper run
+  [ "$rc" = 0 ] && ! grep -q LOOPER_CRATES_MIRROR "$stub/docker" && grep -qF "looper-crates-mirror [$bad] is no Cloud Run sparse registry: left out" "$work/out" &&
+    ok "a looper-crates-mirror [$bad] is left out, said" || fail "a bad crates mirror [$bad]: $(cat "$stub/docker")"
+done
+
 [ "$failed" = 0 ] || { echo "--- output"; cat "$work/out"; }
 exit "$failed"

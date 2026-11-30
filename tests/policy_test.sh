@@ -27,7 +27,8 @@
 # (#115) written by any account but release-publish, read by any member but a service account, or another role on it; and a gates job's request (#87), a
 # BUILD_GATES_REQUESTS_<repo> requesting more than 3 CPU or 10Gi, or one it cannot read; and the node pools' quotas
 # (#88), a plan whose C4A pools its Cloud Quotas preferences do not cover (none, another region's, or fewer CPUs or
-# Hyperdisk Balanced GB than the pools need at their maximum with a node being replaced), or one without a contact.
+# Hyperdisk Balanced GB than the pools need at their maximum with a node being replaced), or one without a contact; and a
+# Cloud Run service reached from the internet (#136): ingress not internal, known only after apply, or the v1 API.
 # Needs bash and jq.
 #
 #   tests/policy_test.sh
@@ -147,6 +148,11 @@ done
 passes "a plan with the TCP proxy on gateway, Google's ranges and private ones" plan "$fx/plans/lb-clean.json"
 passes "a plan building the TCP proxy and the address together" plan "$fx/plans/lb-first-build.json"
 passes "a plan keeping the network rules" plan "$fx/plans/network-clean.json"
+# Not public (#136): a Cloud Run service is reached from its project's network alone, never from the internet.
+refuses "a plan with a Cloud Run service open to the internet" "crates is a Cloud Run service with ingress INGRESS_TRAFFIC_ALL" plan "$fx/plans/run-ingress-all.json"
+refuses "a plan with a Cloud Run service whose ingress is known only after apply" "google_cloud_run_v2_service.open is a Cloud Run service with ingress known only after apply" plan "$fx/plans/run-ingress-unset.json"
+refuses "a plan with a Cloud Run service of the v1 API" "google_cloud_run_service.old is a Cloud Run service of the v1 API" plan "$fx/plans/run-v1.json"
+passes "a plan with internal Cloud Run services and an open one deleted" plan "$fx/plans/run-clean.json"
 passes "a plan deleting an SSH rule" plan "$fx/plans/ssh-deleted.json"
 # The runner manager and its SSH rule deleted (#113): the guards that kept it (#46, #48) went with it.
 passes "a plan deleting the runner manager and its SSH rule" plan "$fx/plans/manager-delete.json"

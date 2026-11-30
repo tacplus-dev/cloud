@@ -242,3 +242,13 @@ variable "reserved_vms" {
     error_message = "A reserved machine's key is not one of github_apps' keys or is the reports' (looper_vm_app_key); the checks' keys differ; or a merger's key, not tacplus-manager, is signed by something else too (a job, an account, a project, another machine)."
   }
 }
+
+variable "crates_cache" {
+  description = "The crates.io caching proxy (crates-cache.tf, #136; modules/crates-cache): its nginx image by digest, the days a crate stays in its bucket, and its most instances. Null: none, and the builds fetch crates from crates.io, through the NAT."
+  type = object({
+    image         = string
+    days          = number
+    max_instances = number
+  })
+  default = null
+}

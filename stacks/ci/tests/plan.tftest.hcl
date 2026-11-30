@@ -23,6 +23,9 @@ mock_provider "google" {
   mock_resource "google_iam_workload_identity_pool" {
     defaults = { name = "projects/333/locations/global/workloadIdentityPools/gitlab-com" }
   }
+  mock_resource "google_cloud_run_v2_service" {
+    defaults = { uri = "https://crates-333.us-central1.run.app" }
+  }
 }
 
 # The parent folder, as the pipeline gives it (GCP_PARENT_FOLDER).
@@ -95,6 +98,11 @@ run "stack" {
   assert {
     condition     = output.ghcr_cache.mirror == "us-central1-docker.pkg.dev/tacplus-ci/ghcr" && toset(output.ghcr_cache.readers) == toset([for k in ["check-tacplus", "check-tacplus-dev", "looper-vm-tacplus", "looper-vm-tacplus-dev", "merger"] : "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"])
     error_message = "The stack does not give the ghcr.io cache us-central1-docker.pkg.dev/tacplus-ci/ghcr, read by the looper VMs and the reserved machines."
+  }
+  # The crates.io proxy (#136): Cargo's registry URL for it, the looper VMs' builds'.
+  assert {
+    condition     = output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/"
+    error_message = "The stack does not give the crates.io proxy's registry URL, sparse+<its run.app URL>/index/."
   }
   # The looper VMs (#108): tacplus's group, which the kicker resizes, and its account.
   assert {
@@ -833,7 +841,7 @@ run "looper_vms" {
   # No SSH in any form: no key in the metadata, the project's keys blocked. The metadata is the project, its image
   # (none: nothing runs), its group, the one cloud-init, logging on and no OS update: no secret.
   assert {
-    condition     = alltrue([for k, t in google_compute_instance_template.looper_vm : !contains(keys(t.metadata), "ssh-keys") && !contains(keys(t.metadata), "sshKeys") && t.metadata["block-project-ssh-keys"] == "true" && join(" ", sort(keys(t.metadata))) == "block-project-ssh-keys cos-update-strategy google-logging-enabled looper-except looper-ghcr-mirror looper-group looper-image looper-org looper-repo user-data" && t.metadata["looper-group"] == "projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/looper-vm-${k}" && t.metadata["google-logging-enabled"] == "true" && t.metadata["cos-update-strategy"] == "update_disabled"]) && google_compute_instance_template.looper_vm["tacplus"].metadata["looper-image"] == "ghcr.io/tacplus-dev/looper/looper-vm@sha256:1111111111111111111111111111111111111111111111111111111111111111" && google_compute_instance_template.looper_vm["small"].metadata["looper-image"] == "" && alltrue([for t in google_compute_instance_template.looper_vm : t.metadata["looper-ghcr-mirror"] == ""]) && length(google_artifact_registry_repository.ghcr) == 0 && length(google_artifact_registry_repository_iam_binding.ghcr) == 0 && [for k in ["tacplus", "small"] : [for m in ["looper-repo", "looper-org", "looper-except"] : google_compute_instance_template.looper_vm[k].metadata[m]]] == [["tacplus", "", ""], ["", "tacplus-dev", "tacplus"]]
+    condition     = alltrue([for k, t in google_compute_instance_template.looper_vm : !contains(keys(t.metadata), "ssh-keys") && !contains(keys(t.metadata), "sshKeys") && t.metadata["block-project-ssh-keys"] == "true" && join(" ", sort(keys(t.metadata))) == "block-project-ssh-keys cos-update-strategy google-logging-enabled looper-except looper-ghcr-mirror looper-group looper-image looper-org looper-repo user-data" && t.metadata["looper-group"] == "projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/looper-vm-${k}" && t.metadata["google-logging-enabled"] == "true" && t.metadata["cos-update-strategy"] == "update_disabled"]) && google_compute_instance_template.looper_vm["tacplus"].metadata["looper-image"] == "ghcr.io/tacplus-dev/looper/looper-vm@sha256:1111111111111111111111111111111111111111111111111111111111111111" && google_compute_instance_template.looper_vm["small"].metadata["looper-image"] == "" && alltrue([for t in google_compute_instance_template.looper_vm : t.metadata["looper-ghcr-mirror"] == ""]) && length(google_artifact_registry_repository.ghcr) == 0 && length(google_artifact_registry_repository_iam_binding.ghcr) == 0 && length(google_compute_project_metadata_item.crates_mirror) == 0 && [for k in ["tacplus", "small"] : [for m in ["looper-repo", "looper-org", "looper-except"] : google_compute_instance_template.looper_vm[k].metadata[m]]] == [["tacplus", "", ""], ["", "tacplus-dev", "tacplus"]]
     error_message = "A looper VM's metadata has an SSH key, does not block the project's, or holds more than its project, image, group, cloud-init and logging."
   }
   # One cloud-init for every project: the script, and the unit that runs it (an idle exit not restarted, a stop given
@@ -1000,7 +1008,8 @@ run "reserved_vms" {
       check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "", key = "tacplus-manager", app_id = "5632100", installation_id = "179024536" }
       merger            = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:2222222222222222222222222222222222222222222222222222222222222222", key = "tacplus-manager", app_id = "5632100", installation_id = "179024536" }
     }
-    ghcr_cache = { repository = "ghcr", days = 14 }
+    ghcr_cache   = { repository = "ghcr", days = 14 }
+    crates_cache = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
   }
   override_resource {
     target = google_iam_workload_identity_pool.loopers
@@ -1041,6 +1050,12 @@ run "reserved_vms" {
   assert {
     condition     = alltrue([for t in concat(values(google_compute_instance_template.reserved_vm), values(google_compute_instance_template.looper_vm)) : t.metadata["looper-ghcr-mirror"] == "us-central1-docker.pkg.dev/tacplus-ci/ghcr"]) && output.ghcr_cache.mirror == "us-central1-docker.pkg.dev/tacplus-ci/ghcr"
     error_message = "A VM's looper-ghcr-mirror, or the module's ghcr_cache, is not the cache us-central1-docker.pkg.dev/tacplus-ci/ghcr."
+  }
+  # The crates.io proxy (#136): its registry URL is the project's metadata looper-crates-mirror, which every VM reads
+  # (none in a template's, whose metadata an unknown would hide from ci/policy.sh).
+  assert {
+    condition     = google_compute_project_metadata_item.crates_mirror[0].key == "looper-crates-mirror" && google_compute_project_metadata_item.crates_mirror[0].value == "sparse+https://crates-333.us-central1.run.app/index/" && google_compute_project_metadata_item.crates_mirror[0].project == "tacplus-ci" && output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/" && alltrue([for t in concat(values(google_compute_instance_template.reserved_vm), values(google_compute_instance_template.looper_vm)) : !contains(keys(t.metadata), "looper-crates-mirror")])
+    error_message = "The project's looper-crates-mirror, or the module's crates_cache, is not the crates.io proxy's registry URL, or a template names it."
   }
   # Its container's settings: the key ring and its app's IDs, as looper-token's role reads them; the merger's gate trusts
   # the checks' login.
@@ -1238,4 +1253,66 @@ run "reserved_vm_role_refused" {
     }
   }
   expect_failures = [var.reserved_vms]
+}
+
+# The crates.io proxy (#136; modules/crates-cache), as the ci project's: a Cloud Run service of nginx by digest, reached
+# from the project's networks alone (internal ingress, no invoker IAM: Cargo sends no token), scaling from zero to its
+# most, billed by the request, gen2 for its bucket mounted at /cache; nginx.conf as its conf.d/default.conf; its own
+# account the bucket's one reader and writer; the bucket in the region, private, no soft delete, a crate deleted after
+# its days.
+run "crates_cache" {
+  command = plan
+  module {
+    source = "../../modules/crates-cache"
+  }
+  variables {
+    project       = "tacplus-ci"
+    region        = "us-central1"
+    image         = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    days          = 30
+    max_instances = 3
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.crates.name == "crates" && google_cloud_run_v2_service.crates.project == "tacplus-ci" && google_cloud_run_v2_service.crates.location == "us-central1" && google_cloud_run_v2_service.crates.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" && google_cloud_run_v2_service.crates.invoker_iam_disabled
+    error_message = "The proxy is not the service crates of tacplus-ci in us-central1, internal alone, with no invoker IAM."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.crates.template[0].execution_environment == "EXECUTION_ENVIRONMENT_GEN2" && google_cloud_run_v2_service.crates.template[0].scaling[0].min_instance_count == 0 && google_cloud_run_v2_service.crates.template[0].scaling[0].max_instance_count == 3 && google_cloud_run_v2_service.crates.template[0].service_account == "stub-account@tacplus-ci.iam.gserviceaccount.com" && google_service_account.crates.account_id == "crates"
+    error_message = "The proxy does not run gen2, from zero to 3 instances, as its own account crates."
+  }
+  assert {
+    condition     = one(google_cloud_run_v2_service.crates.template[0].containers).image == "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333" && one(google_cloud_run_v2_service.crates.template[0].containers).command == tolist(["/bin/sh", "-c"]) && strcontains(one(one(google_cloud_run_v2_service.crates.template[0].containers).args), "> /etc/nginx/conf.d/default.conf") && endswith(trimspace(one(one(google_cloud_run_v2_service.crates.template[0].containers).args)), "exec nginx -g 'daemon off;'") && { for e in one(google_cloud_run_v2_service.crates.template[0].containers).env : e.name => e.value } == { CRATES_NGINX_CONF = file("../../modules/crates-cache/nginx.conf") }
+    error_message = "The proxy's container is not its image by digest, starting nginx on nginx.conf as conf.d/default.conf."
+  }
+  assert {
+    condition     = one(google_cloud_run_v2_service.crates.template[0].containers).resources[0].cpu_idle && one(google_cloud_run_v2_service.crates.template[0].containers).resources[0].limits == tomap({ cpu = "1", memory = "512Mi" }) && one(one(google_cloud_run_v2_service.crates.template[0].containers).volume_mounts).mount_path == "/cache" && one(google_cloud_run_v2_service.crates.template[0].volumes).gcs[0].bucket == "tacplus-ci-crates" && !one(google_cloud_run_v2_service.crates.template[0].volumes).gcs[0].read_only && one(google_cloud_run_v2_service.crates.template[0].volumes).gcs[0].mount_options == tolist(["uid=101", "gid=101"])
+    error_message = "The proxy is not billed by the request (cpu_idle), or its bucket tacplus-ci-crates is not mounted at /cache, writable by nginx (101)."
+  }
+  assert {
+    condition     = google_storage_bucket.crates.name == "tacplus-ci-crates" && google_storage_bucket.crates.location == "us-central1" && google_storage_bucket.crates.public_access_prevention == "enforced" && google_storage_bucket.crates.uniform_bucket_level_access && google_storage_bucket.crates.soft_delete_policy[0].retention_duration_seconds == 0 && length(google_storage_bucket.crates.lifecycle_rule) == 1 && one(google_storage_bucket.crates.lifecycle_rule[0].action).type == "Delete" && one(google_storage_bucket.crates.lifecycle_rule[0].condition).age == 30
+    error_message = "The proxy's bucket is not tacplus-ci-crates in us-central1, private, without soft delete, its crates deleted after 30 days."
+  }
+  assert {
+    condition     = google_storage_bucket_iam_binding.crates.role == "roles/storage.objectUser" && google_storage_bucket_iam_binding.crates.members == toset(["serviceAccount:stub-account@tacplus-ci.iam.gserviceaccount.com"])
+    error_message = "The proxy's account is not its bucket's one reader and writer."
+  }
+  assert {
+    condition     = output.registry == "sparse+https://crates-333.us-central1.run.app/index/" && output.bucket == "tacplus-ci-crates"
+    error_message = "The module does not give Cargo's registry URL, sparse+<its run.app URL>/index/, and its bucket."
+  }
+}
+
+run "crates_cache_unpinned_refused" {
+  command = plan
+  module {
+    source = "../../modules/crates-cache"
+  }
+  variables {
+    project       = "tacplus-ci"
+    region        = "us-central1"
+    image         = "docker.io/library/nginx:1.31.10-alpine"
+    days          = 30
+    max_instances = 3
+  }
+  expect_failures = [var.image]
 }

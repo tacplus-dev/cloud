@@ -1,0 +1,1 @@
+{"format_version":"1.2","resource_changes":[{"address":"google_cloud_run_v2_service.open","type":"google_cloud_run_v2_service","change":{"actions":["update"],"before":{"name":"open","ingress":"INGRESS_TRAFFIC_INTERNAL_ONLY"},"after":{"name":"open","location":"us-central1"},"after_unknown":{"ingress":true}}}]}

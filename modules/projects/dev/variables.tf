@@ -234,3 +234,13 @@ variable "load_balancer" {
     error_message = "Two listeners share a port of the address or a NEG: a TCP proxy does not route by SNI, so each port goes to one NEG."
   }
 }
+
+variable "crates_cache" {
+  description = "The crates.io caching proxy (crates-cache.tf, #136; modules/crates-cache): its nginx image by digest, the days a crate stays in its bucket, and its most instances. Null: none, and the builds fetch crates from crates.io, through the NAT."
+  type = object({
+    image         = string
+    days          = number
+    max_instances = number
+  })
+  default = null
+}

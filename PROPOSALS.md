@@ -857,12 +857,23 @@ the looper then marks it `promoted` or `declined` here with the date.
 - **NAT, after the ghcr.io cache: the rest, in the order the numbers say** (looper, #134, 2026-11-30). What: once the
   audit's Cloud NAT table (`ci/hub-audit.sh`) shows the gateways' bytes after the looper VMs, the looper's builds and
   the cluster pull through the ghcr.io caches, the next largest of: a remote Artifact Registry repository for Go
-  modules (`proxy.golang.org`) and a cache of crates (a remote repository of crates.io's sparse index, or sccache's
-  bucket) in each project; `imagePullPolicy: IfNotPresent` for the images pinned by digest in the cluster's runners
+  modules (`proxy.golang.org`) and a cache of crates (since #136, the crates.io proxy: README, The crates.io proxy) in
+  each project; `imagePullPolicy: IfNotPresent` for the images pinned by digest in the cluster's runners
   (tacplus-dev/cluster); and the looper VMs' Docker image store on a disk kept across their starts (today the boot disk,
   the cache, is deleted with the VM at every idle exit, so a fresh VM pulls everything again, from the cache now but
   still minutes of it). Why: #134's done-when is both gateways' daily bytes down by an order of magnitude and the bill's
   NAT line under $5 a day; the images were most of it, and these are what is left.
+- **The crates.io proxy in the audit** (looper, #136, 2026-11-30). What: `ci/hub-audit.sh` (it runs in the cluster, on
+  `tacplus-dev`'s network) fetches the dev proxy's `/index/config.json` and one crate, and reports the proxies' requests
+  of the last 24 hours from their logs: how many from the bucket (`upstream=-`) and how many fetched from
+  static.crates.io, by project. Why: a build falls back to crates.io when the proxy does not answer (the halves,
+  tacplus-dev/looper#310 and tacplus-dev/cluster#83), so a broken proxy shows only as NAT bytes creeping back; the
+  audit would say it in a day.
+- **The crates.io proxy's index, cached** (looper, #136, 2026-11-30). What: if the proxies' logs show the index's
+  requests dominate their time or Cloud Run's bill, an nginx `proxy_cache` of `/index/` for a minute, revalidated
+  (`proxy_cache_revalidate`), on the instance's memory. Why: today each index file goes to index.crates.io on every
+  build (Cargo revalidates by ETag, so mostly a 304); cheap, but a cache would cut latency. Not done: a stale index
+  hides a crate published within that minute.
 - **An upstream credential for private ghcr.io packages** (looper, #134, 2026-11-30). What: when a private tacplus-dev
   package must come through the ghcr.io caches, a Secret Manager secret (no version here; Jody adds it) holding a
   read-only token, a classic token with `read:packages` alone of a machine account, as the remote repositories'
