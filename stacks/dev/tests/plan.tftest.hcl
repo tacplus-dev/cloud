@@ -96,6 +96,11 @@ run "stack" {
     condition     = output.deployments["seatrials"].registry == "us-central1-docker.pkg.dev/tacplus-dev/seatrials" && output.deployments["seatrials"].build.bucket == "gs://tacplus-dev-seatrials-build" && keys(output.deployments["seatrials"].environment_accounts) == ["test-idp"]
     error_message = "The stack does not give seatrials its registry, its build bucket and the test IdP's account."
   }
+  # The pull-through cache of ghcr.io (#134): the prefix tacplus-dev/cluster's images move to.
+  assert {
+    condition     = output.ghcr_cache == "us-central1-docker.pkg.dev/tacplus-dev/ghcr"
+    error_message = "The stack does not give the ghcr.io cache us-central1-docker.pkg.dev/tacplus-dev/ghcr."
+  }
   # tacplus-dev/cluster's gitlab-runner/pin.yaml names it (#45).
   assert {
     condition     = output.cluster_pipeline.registry == "us-central1-docker.pkg.dev/tacplus-dev/ci-images"
@@ -224,6 +229,7 @@ run "dev" {
     admiral = { pool = "fleet-kernels", provider = "seatrials", issuer = "https://seatrials.tacplus.dev", subject = "spiffe://tacplus.dev/system/services/admiral" }
     # As the stack gives GCP_QUOTA_CONTACT (#88).
     quota_contact = "jody@example.com"
+    ghcr_cache    = { repository = "ghcr", days = 14 }
   }
 
   # The quotas the pools need (#88), as Cloud Quotas preferences of tacplus-dev in the region, computed from the pools:
@@ -549,6 +555,16 @@ run "dev" {
   assert {
     condition     = toset(keys(google_artifact_registry_repository_iam_binding.ci_images)) == toset(["roles/artifactregistry.writer", "roles/artifactregistry.reader"]) && google_artifact_registry_repository_iam_binding.ci_images["roles/artifactregistry.writer"].members == toset(["serviceAccount:cluster-admin-pipeline@tacplus-dev.iam.gserviceaccount.com"]) && google_artifact_registry_repository_iam_binding.ci_images["roles/artifactregistry.reader"].members == toset(["serviceAccount:gke-nodes@tacplus-dev.iam.gserviceaccount.com"]) && alltrue([for b in values(google_artifact_registry_repository_iam_binding.ci_images) : b.repository == "ci-images" && b.location == "us-central1"])
     error_message = "ci-images is not written by cluster-admin-pipeline alone and read by the nodes alone."
+  }
+  # The pull-through cache of ghcr.io (#134): a remote repository of https://ghcr.io in the region, anonymous, its
+  # cached versions deleted after 14 days, read by the nodes alone; the cluster's image prefix.
+  assert {
+    condition     = google_artifact_registry_repository.ghcr[0].repository_id == "ghcr" && google_artifact_registry_repository.ghcr[0].location == "us-central1" && google_artifact_registry_repository.ghcr[0].project == "tacplus-dev" && google_artifact_registry_repository.ghcr[0].format == "DOCKER" && google_artifact_registry_repository.ghcr[0].mode == "REMOTE_REPOSITORY" && google_artifact_registry_repository.ghcr[0].remote_repository_config[0].docker_repository[0].custom_repository[0].uri == "https://ghcr.io" && length(google_artifact_registry_repository.ghcr[0].remote_repository_config[0].upstream_credentials) == 0 && !google_artifact_registry_repository.ghcr[0].cleanup_policy_dry_run && length(google_artifact_registry_repository.ghcr[0].cleanup_policies) == 1 && one(google_artifact_registry_repository.ghcr[0].cleanup_policies).action == "DELETE" && one(google_artifact_registry_repository.ghcr[0].cleanup_policies).condition[0].older_than == "1209600s"
+    error_message = "The dev project's ghcr.io cache is not a Docker remote repository ghcr of https://ghcr.io in us-central1, anonymous, its cached versions deleted after 14 days."
+  }
+  assert {
+    condition     = google_artifact_registry_repository_iam_binding.ghcr[0].role == "roles/artifactregistry.reader" && google_artifact_registry_repository_iam_binding.ghcr[0].members == toset(["serviceAccount:gke-nodes@tacplus-dev.iam.gserviceaccount.com"]) && google_artifact_registry_repository_iam_binding.ghcr[0].repository == "ghcr" && output.ghcr_cache == "us-central1-docker.pkg.dev/tacplus-dev/ghcr"
+    error_message = "The dev project's ghcr.io cache is not read by the nodes alone, or the module does not give its prefix us-central1-docker.pkg.dev/tacplus-dev/ghcr."
   }
   assert {
     condition     = alltrue([for b in values(google_artifact_registry_repository_iam_binding.deploy) : !contains(b.members, "serviceAccount:cluster-admin-pipeline@tacplus-dev.iam.gserviceaccount.com")])

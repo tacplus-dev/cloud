@@ -107,6 +107,19 @@ variable "cluster_pipeline" {
   })
 }
 
+variable "ghcr_cache" {
+  description = "The pull-through cache of ghcr.io (ghcr-cache.tf, #134): an Artifact Registry remote repository named repository in the region, whose cached versions are deleted days after they were fetched, read by the nodes' account alone. Null: none."
+  type = object({
+    repository = string
+    days       = number
+  })
+  default = null
+  validation {
+    condition     = var.ghcr_cache == null ? true : can(regex("^[a-z][a-z0-9-]{0,62}$", var.ghcr_cache.repository)) && var.ghcr_cache.days >= 1 && floor(var.ghcr_cache.days) == var.ghcr_cache.days
+    error_message = "The ghcr.io cache's repository is not a repository's ID, or its days not a whole number of 1 or more."
+  }
+}
+
 variable "deployments" {
   description = "The deployments whose pipelines own their certificates: each one's GitLab project (protected main only), GitLab environment, certificate domain, its hostnames (in the zone, behind the gateway's address), and its identity's service account ID and provider name; optionally its images (deploy.tf): its deploy registry's name, its build bucket's name (after the project ID), the service account ID its Cloud Build builds run as and the days the bucket keeps an object; and its environment accounts (deploy.tf): by GitLab environment, the service account ID only its project's jobs in that environment, on protected main, may become; and, by environment of those accounts, its certificate's domain (certificates.tf: the secrets tls-<environment> and acme-account-<environment> and a challenge zone of its own, the account's alone) and the IDs of the secrets the account and the deployment's identity alone add versions to and read (deploy.tf); and its init_secrets (fleet-secrets.tf): the GitLab environment of its init-secrets job and the service account ID only its project's jobs in that environment, on protected main, may become, which adds the versions of its fleet secrets; and google_signin (google-signin.tf): whether it has a Google sign-in client secret, google-signin-<deployment>, which its identity alone reads."
   type = map(object({

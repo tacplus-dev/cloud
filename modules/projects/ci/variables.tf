@@ -136,6 +136,19 @@ variable "releases" {
   }
 }
 
+variable "ghcr_cache" {
+  description = "The pull-through cache of ghcr.io (ghcr-cache.tf, #134): an Artifact Registry remote repository named repository in the region, whose cached versions are deleted days after they were fetched, read by the looper VMs' and the reserved machines' accounts alone, which pull their ghcr.io images through it. Null: none, and they pull from ghcr.io, through the NAT."
+  type = object({
+    repository = string
+    days       = number
+  })
+  default = null
+  validation {
+    condition     = var.ghcr_cache == null ? true : can(regex("^[a-z][a-z0-9-]{0,62}$", var.ghcr_cache.repository)) && var.ghcr_cache.days >= 1 && floor(var.ghcr_cache.days) == var.ghcr_cache.days
+    error_message = "The ghcr.io cache's repository is not a repository's ID, or its days not a whole number of 1 or more."
+  }
+}
+
 variable "admiral_secret_adders" {
   description = "Who adds the Admiral's secret's versions by hand (admiral.tf): secretVersionAdder on it, which adds versions and reads none. Members as IAM writes them (user:, group:, serviceAccount:), of a domain the host organization's iam.allowedPolicyMemberDomains admits. Empty: nobody."
   type        = list(string)

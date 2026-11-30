@@ -854,3 +854,23 @@ the looper then marks it `promoted` or `declined` here with the date.
   from the deployments' measured requests. Why: on 2026-11-29 a stockout in one zone of a cluster pool failed cloud's
   `security` job 6 times and seatrials' `tools` job, which blocked every apply, the pool's own fix (#129) included.
   Today the `cloud`, `cluster` and `deploy` jobs also run inside the cluster they apply.
+- **NAT, after the ghcr.io cache: the rest, in the order the numbers say** (looper, #134, 2026-11-30). What: once the
+  audit's Cloud NAT table (`ci/hub-audit.sh`) shows the gateways' bytes after the looper VMs, the looper's builds and
+  the cluster pull through the ghcr.io caches, the next largest of: a remote Artifact Registry repository for Go
+  modules (`proxy.golang.org`) and a cache of crates (a remote repository of crates.io's sparse index, or sccache's
+  bucket) in each project; `imagePullPolicy: IfNotPresent` for the images pinned by digest in the cluster's runners
+  (tacplus-dev/cluster); and the looper VMs' Docker image store on a disk kept across their starts (today the boot disk,
+  the cache, is deleted with the VM at every idle exit, so a fresh VM pulls everything again, from the cache now but
+  still minutes of it). Why: #134's done-when is both gateways' daily bytes down by an order of magnitude and the bill's
+  NAT line under $5 a day; the images were most of it, and these are what is left.
+- **An upstream credential for private ghcr.io packages** (looper, #134, 2026-11-30). What: when a private tacplus-dev
+  package must come through the ghcr.io caches, a Secret Manager secret (no version here; Jody adds it) holding a
+  read-only token, a classic token with `read:packages` alone of a machine account, as the remote repositories'
+  `upstream_credentials` (username and `password_secret_version`), with `secretAccessor` on it to each project's
+  Artifact Registry service agent alone. Not the reader App's: its installation token lives an hour, and a remote
+  repository keeps a static password. Why: the caches pull anonymously, which serves the public packages that fill the
+  NAT (`looper`, `tacplus/build`); a private one fails through them today.
+- **A budget alert on the billing account** (looper, #134, 2026-11-30). What: a Cloud Billing budget on the billing account,
+  with an alert at the number Jody sets, by the host organization, which administers that account (this repository's
+  pipeline has no right on it). Why: November's NAT line was seen on the bill, weeks after it began to
+  double.

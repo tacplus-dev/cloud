@@ -11,13 +11,16 @@
 # reserved-vms.tf) looper-role: check, the rolling check of main (looper-vm check), or merger, the merger (looper-vm
 # merger), which runs no project code and so gets no container socket; looper-env, the settings its container is given
 # (NAME=VALUE a line, LOOPER_* alone: its GitHub App's IDs, the check's login), and for the merger looper-checks, the
-# check machines it starts (GROUP --repo NAME, or GROUP --org ORG [--except NAME,...], a line). No secret is in the
+# check machines it starts (GROUP --repo NAME, or GROUP --org ORG [--except NAME,...], a line); and looper-ghcr-mirror
+# (#134), the pull-through cache of ghcr.io (<region>-docker.pkg.dev/<project>/<repository>), where looper-image is
+# already, and which the container is told (LOOPER_GHCR_MIRROR) for its builds' images. No secret is in the
 # metadata or here: the container fetches its own credentials as the VM's service account.
 #
 #   looper-vm.sh run    ExecStart: the cache directory, made usable or made again, never waited on (point 3); the
 #                       containers the main one starts through the socket (its builds, on Docker's bridge) cut off
 #                       from the VM's metadata server, and so from the VM's account (#111), or nothing starts; the
-#                       image pulled by its digest, bounded retries; then the main container, with the project's name,
+#                       image pulled by its digest, bounded retries (from Artifact Registry, the ghcr.io cache, as the
+#                       VM's account, #134); then the main container, with the project's name,
 #                       the cache and the VM's container socket (point 5), in the foreground. Its exit is the unit's:
 #                       non-zero, systemd starts it again (Restart=on-failure); 0, it found no work, and the VM is idle,
 #                       a check machine's too (every check ended idle: Jody, 2026-11-25, builders run only while used);
@@ -67,6 +70,16 @@ envs() {
   done <<< "$(metadata looper-env)"
 }
 
+# registry_auth IMAGE: an image of Artifact Registry (the ghcr.io cache, #134) is pulled as the VM's account: Docker
+# asks COS's docker-credential-gcr, which reads the metadata server's token, for that host alone, in a config of this
+# boot's own (DOCKER_CONFIG, exported: the orchestrator's kicks pull through it too). Any other image, nothing.
+registry_auth() {
+  local host=${1%%/*}
+  [[ $host =~ ^[a-z0-9-]+-docker\.pkg\.dev$ ]] || return 0
+  export DOCKER_CONFIG=$state/docker
+  mkdir -p "$DOCKER_CONFIG" && printf '{"credHelpers":{"%s":"gcr"}}\n' "$host" > "$DOCKER_CONFIG/config.json"
+}
+
 # The cache is only a cache (point 3): a directory that is not one, or cannot be written, is removed and made again;
 # if even that fails, the container starts without it, cold. Never repaired by hand, never waited on.
 cache_ready() {
@@ -98,7 +111,7 @@ cache_exec() {
 }
 
 run() {
-  local repo org except image role try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
+  local repo org except image role mirror try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
   mkdir -p "$state" && rm -f "$state/stopping" "$state/idle"
   repo=$(metadata looper-repo) org=$(metadata looper-org) except=$(metadata looper-except) image=$(metadata looper-image)
   role=$(metadata looper-role)
@@ -129,6 +142,13 @@ run() {
     *) log "looper-role [$role] is none of check and merger: nothing runs"; return 0 ;;
   esac
   [ -z "$role" ] || envs
+  mirror=$(metadata looper-ghcr-mirror)
+  if [[ $mirror =~ ^[a-z0-9-]+-docker\.pkg\.dev/[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$ ]]; then
+    env+=(-e "LOOPER_GHCR_MIRROR=$mirror")
+  elif [ -n "$mirror" ]; then
+    log "looper-ghcr-mirror [$mirror] is no Artifact Registry repository: left out"
+  fi
+  registry_auth "$image"
   cache_ready
   if ! metadata_cutoff; then
     log "the build containers could not be cut off from the metadata server: nothing starts, systemd tries again"

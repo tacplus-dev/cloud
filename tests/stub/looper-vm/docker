@@ -6,11 +6,12 @@
 # STUB_LOOPER_VM/pull-fails holds a number above 0 (one less each time); run exits STUB_LOOPER_VM/exit (0 without it),
 # and with STUB_LOOPER_VM/preempt, first marks the stop as the unit's ExecStop does (a spot preemption's shutdown
 # during the run); a run of the orchestrator's question (bash -c ... needed) exits STUB_LOOPER_VM/needed-exit (1
-# without it), saying so.
+# without it), saying so. A pull with DOCKER_CONFIG set writes it to STUB_LOOPER_VM/docker-config.
 a="$*"
 echo "docker ${a//$'\n'/ }" >> "$STUB_LOOPER_VM/docker"
 case ${1:-} in
   pull)
+    [ -z "${DOCKER_CONFIG:-}" ] || echo "$DOCKER_CONFIG" > "$STUB_LOOPER_VM/docker-config"
     n=$(cat "$STUB_LOOPER_VM/pull-fails" 2>/dev/null || echo 0)
     [ "$n" -gt 0 ] && { echo $((n - 1)) > "$STUB_LOOPER_VM/pull-fails"; exit 1; }
     exit 0 ;;

@@ -107,3 +107,8 @@ output "admiral" {
     audience     = "//iam.googleapis.com/${google_iam_workload_identity_pool_provider.admiral[0].name}"
   }
 }
+
+output "ghcr_cache" {
+  description = "The pull-through cache of ghcr.io (#134): where the cluster pulls a ghcr.io image from (<region>-docker.pkg.dev/<project>/<repository>, then its ghcr.io path); null without ghcr_cache."
+  value       = var.ghcr_cache == null ? null : "${google_artifact_registry_repository.ghcr[0].location}-docker.pkg.dev/${google_project.dev.project_id}/${google_artifact_registry_repository.ghcr[0].repository_id}"
+}

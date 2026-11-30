@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # A stub curl for tests/hub_audit_test.sh, answering what ci/hub-audit.sh calls, each with its token:
 #   - Monitoring's timeSeries.list (GET -G, the hour STUB_START to STUB_END in 600s windows, ALIGN_RATE for the CPU
-#     usage and ALIGN_MAX for the rest), from STUB_AUDIT/<project>/m-<metric>.json (m-<metric>.<pageToken>.json for a
-#     later page); with no such file, no series;
+#     usage and ALIGN_MAX for the rest; Cloud NAT's bytes, #134, the day STUB_DAY_START to STUB_END in one 86400s window
+#     by ALIGN_SUM), from STUB_AUDIT/<project>/m-<metric>.json (m-<metric>.<pageToken>.json for a later page); with no
+#     such file, no series;
 #   - Cloud Logging's entries:list (POST, its JSON body a file): only the view hub-audit-autoscaler of the project's
 #     _Default bucket, filtered to the autoscaler's log from STUB_LOG_START to STUB_END, from
 #     STUB_AUDIT/<project>/autoscaler.json (autoscaler.<pageToken>.json for a later page); with no such file, none;
@@ -99,6 +100,7 @@ fi
 
 [[ $url =~ ^$STUB_API/v3/projects/([a-z0-9-]+)/timeSeries$ ]] && [ -z "$cacert" ] || { echo "stub curl: not timeSeries.list: $url" >&2; exit 99; }
 project=${BASH_REMATCH[1]}
+p=600s s=$STUB_START
 case ${q[filter]:-} in
   *'"compute.googleapis.com/instance/cpu/utilization"'*) m=vm-cpu a=ALIGN_MAX ;;
   *'"kubernetes.io/node/cpu/allocatable_utilization"'*) m=node-cpu a=ALIGN_MAX ;;
@@ -106,11 +108,15 @@ case ${q[filter]:-} in
   *'"kubernetes.io/container/cpu/request_cores" AND resource.labels.namespace_name = "ci"') m=ctr-cpu-req a=ALIGN_MAX ;;
   *'"kubernetes.io/container/memory/used_bytes" AND metric.labels.memory_type = "non-evictable" AND resource.labels.namespace_name = "ci"') m=ctr-mem a=ALIGN_MAX ;;
   *'"kubernetes.io/container/memory/request_bytes" AND resource.labels.namespace_name = "ci"') m=ctr-mem-req a=ALIGN_MAX ;;
+  'metric.type = "compute.googleapis.com/nat/received_bytes_count"') m=nat-vm-rx a=ALIGN_SUM p=86400s s=$STUB_DAY_START ;;
+  'metric.type = "compute.googleapis.com/nat/sent_bytes_count"') m=nat-vm-tx a=ALIGN_SUM p=86400s s=$STUB_DAY_START ;;
+  'metric.type = "router.googleapis.com/nat/received_bytes_count"') m=nat-gw-rx a=ALIGN_SUM p=86400s s=$STUB_DAY_START ;;
+  'metric.type = "router.googleapis.com/nat/sent_bytes_count"') m=nat-gw-tx a=ALIGN_SUM p=86400s s=$STUB_DAY_START ;;
   *) echo "stub curl: not a filter ci/hub-audit.sh sends: ${q[filter]:-}" >&2; exit 99 ;;
 esac
-[ "${q[aggregation.perSeriesAligner]:-}" = "$a" ] && [ "${q[aggregation.alignmentPeriod]:-}" = 600s ] &&
-  [ "${q[interval.startTime]:-}" = "$STUB_START" ] && [ "${q[interval.endTime]:-}" = "$STUB_END" ] ||
-  { echo "stub curl: not the hour in 600s windows by $a: $(declare -p q)" >&2; exit 99; }
+[ "${q[aggregation.perSeriesAligner]:-}" = "$a" ] && [ "${q[aggregation.alignmentPeriod]:-}" = "$p" ] &&
+  [ "${q[interval.startTime]:-}" = "$s" ] && [ "${q[interval.endTime]:-}" = "$STUB_END" ] ||
+  { echo "stub curl: not $s to $STUB_END in $p windows by $a: $(declare -p q)" >&2; exit 99; }
 page=${q[pageToken]:-}
 echo "curl $project $m $a ${page:-first}" >> "$STUB_LOG"
 refused "$project" monitoring.timeSeries.list && exit 0

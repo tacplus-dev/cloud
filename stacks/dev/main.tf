@@ -129,6 +129,8 @@ module "dev" {
   # The Admiral's federation (#84): its fleet kernel's issuer, for its SPIFFE ID alone; its account, key and secret
   # are the ci stack's.
   admiral = { for a, v in module.settings.admiral : a => v if contains(["pool", "provider", "issuer", "subject"], a) }
+  # The pull-through cache of ghcr.io (#134): the nodes pull ghcr.io's images through it, off the NAT.
+  ghcr_cache = module.settings.ghcr_cache
 }
 
 output "project_id" {
@@ -173,4 +175,9 @@ output "load_balancer" {
 
 output "admiral" {
   value = module.dev.admiral
+}
+
+# The pull-through cache of ghcr.io (#134): tacplus-dev/cluster's runners' and the pipelines' images by this prefix.
+output "ghcr_cache" {
+  value = module.dev.ghcr_cache
 }

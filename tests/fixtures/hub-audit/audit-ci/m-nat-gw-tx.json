@@ -1,0 +1,34 @@
+{
+ "timeSeries": [
+  {
+   "metric": {
+    "type": "router.googleapis.com/nat/sent_bytes_count",
+    "labels": {
+     "ip_protocol": "6"
+    }
+   },
+   "resource": {
+    "type": "nat_gateway",
+    "labels": {
+     "project_id": "audit-ci",
+     "region": "us-central1",
+     "router_id": "runners",
+     "gateway_name": "runners"
+    }
+   },
+   "metricKind": "DELTA",
+   "valueType": "INT64",
+   "points": [
+    {
+     "interval": {
+      "startTime": "2026-11-22T12:00:00Z",
+      "endTime": "2026-11-23T12:00:00Z"
+     },
+     "value": {
+      "int64Value": "1288490188"
+     }
+    }
+   ]
+  }
+ ]
+}
