@@ -187,7 +187,7 @@ run "settings" {
   # The looper VMs (#108; decisions/looper-build-vms-2026-11-24.md): tacplus first, the pilot, a spot c4a-standard-8
   # with a 200 GB cache disk, with no image until tacplus-dev/looper#239 publishes it (its group stays at 0).
   assert {
-    condition     = output.looper_vms == { tacplus = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:df32125f074e3a0f84efe4ce2d8c04dc54c1bfda2b51190ce6e54594ff64657a" }, tacplus-dev = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:df32125f074e3a0f84efe4ce2d8c04dc54c1bfda2b51190ce6e54594ff64657a", org = "tacplus-dev" } }
+    condition     = output.looper_vms == { tacplus = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:850709a1b574bf94ec242ad2ddeb5edb8d52f2a9c189cc5a5982d7419c76ab9f" }, tacplus-dev = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:850709a1b574bf94ec242ad2ddeb5edb8d52f2a9c189cc5a5982d7419c76ab9f", org = "tacplus-dev" } }
     error_message = "The looper VMs are not tacplus's alone, a spot c4a-standard-8 with 200 GB and no image yet."
   }
   # The reserved machines (#111; decisions/agentic-dev-flow-2026-11-25.md, the panel's 4, 5 and 8, Jody's yes of
@@ -195,7 +195,7 @@ run "settings" {
   # merger's small machine (T2A), none spot, on the looper image of main-c0d53ba (tacplus-dev/looper#249, #251), each
   # signing as tacplus-manager until tacplus-check and tacplus-merger exist (the hub, for Jody, 2026-11-25).
   assert {
-    condition     = output.reserved_vms == { check-tacplus = { role = "check", repo = "tacplus", machine_type = "c4a-standard-8", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:df32125f074e3a0f84efe4ce2d8c04dc54c1bfda2b51190ce6e54594ff64657a", key = "tacplus-check" }, check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:df32125f074e3a0f84efe4ce2d8c04dc54c1bfda2b51190ce6e54594ff64657a", key = "tacplus-check" }, merger = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:df32125f074e3a0f84efe4ce2d8c04dc54c1bfda2b51190ce6e54594ff64657a", key = "tacplus-merger" } }
+    condition     = output.reserved_vms == { check-tacplus = { role = "check", repo = "tacplus", machine_type = "c4a-standard-8", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:850709a1b574bf94ec242ad2ddeb5edb8d52f2a9c189cc5a5982d7419c76ab9f", key = "tacplus-check" }, check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:850709a1b574bf94ec242ad2ddeb5edb8d52f2a9c189cc5a5982d7419c76ab9f", key = "tacplus-check" }, merger = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:850709a1b574bf94ec242ad2ddeb5edb8d52f2a9c189cc5a5982d7419c76ab9f", key = "tacplus-merger" } }
     error_message = "The reserved machines are not tacplus's check (c4a-standard-8 until measured, 100 GB), the org's (t2a-standard-4, 100 GB) and the merger's (t2a-standard-1, 30 GB), on main-c0d53ba's looper image, signing as tacplus-manager."
   }
 }
