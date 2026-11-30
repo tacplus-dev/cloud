@@ -34,6 +34,7 @@ declare -A api_of=(
   [google_kms]=cloudkms
   [google_logging]=logging
   [google_cloud_quotas]=cloudquotas
+  [google_cloud_run]=run
 )
 # google_project, the resource and the data source: the project (Resource Manager) and its billing (Cloud Billing).
 project_apis="cloudresourcemanager cloudbilling"
@@ -68,6 +69,9 @@ declare -A counts=(
   # Quotas off in tacplus-bootstrap); the dev stack's preferences name tacplus-dev as theirs (billing_project,
   # tests/quotas_plan_test.sh), so it is the resource's too, and enabled in both.
   [cloudquotas]="caller resource"
+  # Cloud Run (the crates.io proxy, #136): the service's project, which its calls name (quota per project and region);
+  # each project module enables it. Not yet shown by an apply.
+  [run]=resource
 )
 
 api() { # api TYPE: the API(s) of a type, or nothing when the type is not audited
@@ -103,12 +107,15 @@ for x in $(printf '%s\n' "${caller_apis[@]}" | sort -u); do
     fail "$x.googleapis.com counts against the caller, but bootstrap/bootstrap.sh's SERVICES does not enable it in tacplus-bootstrap"
 done
 
-# Each project module enables, in its project, every API its resources call there that counts against the resource.
+# Each project module enables, in its project, every API its resources call there that counts against the resource,
+# its own modules' (a local source, the crates.io proxy's, #136) included.
 for m in "$here"/modules/projects/*/; do
   m=${m%/} name=modules/projects/$(basename "$m")
   on=$(enabled "$m")
   [ -n "$on" ] || { fail "$name enables no API"; continue; }
-  for t in $(types "$m"/*.tf); do
+  own=("$m"/*.tf)
+  for d in $(sed -n 's|^ *source *= *"\(\.\./[^"]*\)"$|\1|p' "$m"/*.tf | sort -u); do own+=("$m/$d"/*.tf); done
+  for t in $(types "${own[@]}"); do
     for x in $(api "$t"); do
       [[ " ${counts[$x]:-} " == *" resource "* ]] || continue
       grep -qx "$x" <<< "$on" || fail "$name: $t calls $x.googleapis.com in its project, which the module does not enable"

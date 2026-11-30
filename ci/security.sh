@@ -10,14 +10,15 @@
 #                 ruleset, yq, the scanners, the gitlab, kubernetes, google and anthropic providers (bin/); symbols
 #                 present only. shellcheck is not Go.
 #   gitleaks      the tree, and its history (every commit: a shallow clone is refused)
-#   trivy         the CI image the jobs run in (ci/gitlab-project.gitlab-ci.yml's default image, by digest)
+#   trivy         the CI image the jobs run in (ci/gitlab-project.gitlab-ci.yml's default image, by digest) and the
+#                 crates.io proxy's (modules/settings crates_cache, #136), by digest
 #
 # The policy (looper-scan's, tacplus-dev/looper#225): each finding has a scope, where it is. shipped: the tree's
-# manifests and lock files (osv-scanner) and the tree and its history (gitleaks); tooling: the pinned binaries (bin/)
-# and the CI image, which only our pipelines run. A shipped secret fails, and so does a shipped HIGH or
-# CRITICAL finding with a fixed version, unless an unexpired entry of security-exceptions.yaml names it (its id, or an
-# alias) and, with a where, its place; a tooling finding never fails: it is reported (the "CI tooling (reported, never
-# failing)" section), and an exception accepts it as it does a shipped one (tacplus-dev/roadmap
+# manifests and lock files (osv-scanner) and the tree and its history (gitleaks); tooling: the pinned binaries (bin/),
+# the CI image and the crates.io proxy's, which only our pipelines and builds run. A shipped secret fails, and so does
+# a shipped HIGH or CRITICAL finding with a fixed version, unless an unexpired entry of security-exceptions.yaml names
+# it (its id, or an alias) and, with a where, its place; a tooling finding never fails: it is reported (the "CI tooling
+# (reported, never failing)" section), and an exception accepts it as it does a shipped one (tacplus-dev/roadmap
 # decisions/security-gates-ship-only-2026-11-23.md, #101). An entry that has expired, or has more or less than id,
 # reason, decided_by and expires (YYYY-MM-DD) and an optional where (a path or a path glob, looper-scan's, #103),
 # fails, whatever it names; a tool that cannot run fails. The report: security/report.json (the findings, each with
@@ -118,24 +119,36 @@ else
   problem "gitleaks git: $(tail -1 "$out/raw/gitleaks-history.log")"
 fi
 
-step "trivy: the CI image"
-image=$(yq -r '.default.image // ""' "$tree/ci/gitlab-project.gitlab-ci.yml" 2>/dev/null)
-if [[ ! $image =~ @sha256:[0-9a-f]{64}$ ]]; then
-  problem "trivy: the CI image is not pinned by digest: [$image]"
+# trivy_image NAME LABEL IMAGE: trivy on an image, its findings tooling, each where "<LABEL>: <package>@<version>".
 # HTTP/1.1 for the image's layers (GODEBUG=http2client=0): since 2026-11-10 ghcr resets the HTTP/2 stream of one
 # large base layer of tacplus build 2.6.x (sha256:d02de502..., 'stream error ... PROTOCOL_ERROR; received from peer'),
 # on every runner and every retry, so the layers come over HTTP/1.1 instead. The scan itself is unchanged.
-elif GODEBUG=http2client=0 trivy image -q --scanners vuln --timeout 30m --format json -o "$out/raw/trivy-image.json" "$image" 2>"$out/raw/trivy-image.log"; then
-  echo "$image"
-  norm trivy-image tooling '
-    [.[0].Results[]? | .Target as $t | (.Vulnerabilities // [])[]
-     | finding("trivy"; "sca"; .VulnerabilityID; []; (.Severity // "UNKNOWN"); ((.FixedVersion // "") != "");
-               ("the CI image: " + .PkgName + "@" + (.InstalledVersion // "") + " "
-                + ($t | ltrimstr($image) | ltrimstr(" ") | if startswith("(") then . else "(" + . + ")" end)); .Title)]' \
-    "$out/raw/trivy-image.json" --arg image "$image"
-else
-  problem "trivy image $image: $(tail -1 "$out/raw/trivy-image.log")"
-fi
+trivy_image() {
+  local name=$1 label=$2 img=$3
+  if [[ ! $img =~ @sha256:[0-9a-f]{64}$ ]]; then
+    problem "trivy: $label is not pinned by digest: [$img]"
+  elif GODEBUG=http2client=0 trivy image -q --scanners vuln --timeout 30m --format json -o "$out/raw/$name.json" "$img" 2>"$out/raw/$name.log"; then
+    echo "$img"
+    norm "$name" tooling '
+      [.[0].Results[]? | .Target as $t | (.Vulnerabilities // [])[]
+       | finding("trivy"; "sca"; .VulnerabilityID; []; (.Severity // "UNKNOWN"); ((.FixedVersion // "") != "");
+                 ($label + ": " + .PkgName + "@" + (.InstalledVersion // "") + " "
+                  + ($t | ltrimstr($image) | ltrimstr(" ") | if startswith("(") then . else "(" + . + ")" end)); .Title)]' \
+      "$out/raw/$name.json" --arg image "$img" --arg label "$label"
+  else
+    problem "trivy image $img: $(tail -1 "$out/raw/$name.log")"
+  fi
+}
+
+step "trivy: the CI image"
+image=$(yq -r '.default.image // ""' "$tree/ci/gitlab-project.gitlab-ci.yml" 2>/dev/null)
+trivy_image trivy-image "the CI image" "$image"
+
+# The crates.io proxy's image (#136, modules/settings crates_cache), which Cloud Run runs for the builds alone: CI
+# tooling, as the CI image is.
+step "trivy: the crates.io proxy's image"
+trivy_image trivy-crates "the crates.io proxy's image" \
+  "$(sed -n '/^output "crates_cache"/,/^}/s/^ *image *= *"\(.*\)"$/\1/p' "$tree/modules/settings/main.tf" 2>/dev/null)"
 
 # security-exceptions.yaml, read as looper-scan reads it (tacplus-dev/looper#49): a list "exceptions:" of entries
 # with exactly id, reason, decided_by and expires, and an optional where (looper#182: a path or a path glob, the entry

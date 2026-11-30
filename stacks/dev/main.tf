@@ -131,6 +131,8 @@ module "dev" {
   admiral = { for a, v in module.settings.admiral : a => v if contains(["pool", "provider", "issuer", "subject"], a) }
   # The pull-through cache of ghcr.io (#134): the nodes pull ghcr.io's images through it, off the NAT.
   ghcr_cache = module.settings.ghcr_cache
+  # The crates.io caching proxy (#136): the Rust builds fetch crates through it, off the NAT.
+  crates_cache = module.settings.crates_cache
 }
 
 output "project_id" {
@@ -180,4 +182,9 @@ output "admiral" {
 # The pull-through cache of ghcr.io (#134): tacplus-dev/cluster's runners' and the pipelines' images by this prefix.
 output "ghcr_cache" {
   value = module.dev.ghcr_cache
+}
+
+# The crates.io caching proxy (#136): Cargo's registry URL for it, tacplus-dev/cluster's CI jobs replace crates-io with it.
+output "crates_cache" {
+  value = module.dev.crates_cache
 }

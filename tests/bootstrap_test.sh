@@ -83,12 +83,13 @@ grep -qx "roles/billing.user $sa" "$s/iam-billing" && grep -qx "roles/storage.ob
   fail "cloud-admin-pipeline's rights"
 [ "$(cat "$s"/iam-* | grep -c "$sa")" = 3 ] && [ ! -f "$s/iam-parent" ] &&
   ok "no other right: nothing on the parent folder (the host's grants)" || fail "other rights: $(grep -l "$sa" "$s"/iam-*)"
-# The least set the stacks use (#78; README, What the host organization provides): no owner, no editor.
+# The least set the stacks use (#78; README, What the host organization provides; run.admin since #136): no owner, no
+# editor.
 host_roles="roles/resourcemanager.folderAdmin roles/resourcemanager.projectCreator roles/billing.projectManager
   roles/resourcemanager.projectIamAdmin roles/serviceusage.serviceUsageAdmin roles/iam.serviceAccountAdmin
   roles/iam.serviceAccountUser roles/iam.workloadIdentityPoolAdmin roles/iam.roleAdmin roles/compute.admin
   roles/container.admin roles/dns.admin roles/secretmanager.admin roles/cloudkms.admin roles/storage.admin
-  roles/artifactregistry.admin roles/logging.configWriter roles/cloudquotas.admin"
+  roles/artifactregistry.admin roles/logging.configWriter roles/cloudquotas.admin roles/run.admin"
 host_roles=$(echo $host_roles)
 grep -qF "the host organization grants cloud-admin-pipeline@tacplus-bootstrap.iam.gserviceaccount.com $host_roles on folders/$PARENT" "$work/out" &&
   ok "it says what the host still grants, on the parent folder" || fail "the host's grants are not reported: $(cat "$work/out")"

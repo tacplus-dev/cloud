@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by the looper (#134).
+Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by the looper (#136).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -389,6 +389,20 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by th
   budget alert is the host's. Not verified against real GCP: the remote repository's creation, a COS VM's pull
   through `docker-credential-gcr`, and the NAT metrics' labels (the audit's first run shows them). #134's done-when
   (both gateways' bytes down tenfold, NAT under $5 a day) is measured after those land.
+- **The crates.io proxy, off the NAT (#136; Jody, 2026-11-30: "for Rust, we just run our own"):** in `tacplus-ci` and
+  `tacplus-dev` a Cloud Run service `crates` (`modules/crates-cache`) of the official nginx image by digest
+  (`nginx:1.31.10-alpine`, `modules/settings` `crates_cache`), a Cargo sparse registry: the index passed to
+  index.crates.io, the crates kept in the bucket `<project>-crates` (mounted, a crate deleted after 30 days) and
+  fetched once from static.crates.io. Ingress internal only (its project's network, over Private Google Access), no
+  invoker IAM, scaling to zero; `ci/policy.sh` refuses a Cloud Run service reached from the internet; the security
+  job's Trivy scans its image as CI tooling. Its registry URL is the stacks' output `crates_cache`, in `tacplus-ci` the
+  project's metadata `looper-crates-mirror`, which `looper-vm.sh` gives the looper (`LOOPER_CRATES_MIRROR`). Needs the
+  host's `roles/run.admin` (owner on the folder covers it until #78's set). Tried locally (the image's nginx, cargo
+  1.100); not verified against real GCP: the service's creation, the bucket's FUSE mount written by nginx (uid 101),
+  internal ingress admitting the VMs and pods over Private Google Access. Waiting on: the builds using it, with a
+  probe and a fallback to crates.io when it does not answer: tacplus-dev/looper#310 (the looper VMs) and
+  tacplus-dev/cluster#83 (the CI jobs); then #136's done-when, every crate of a Rust gate and a looper VM build from
+  the proxy (its log) and the audit's NAT table.
 - **The public entry: a TCP proxy, TLS passed through (#21):** the dev stack's `load-balancer.tf` makes Google's global
   external proxy Network Load Balancer on the address `gateway` (decisions/network-exposure-2026-11-03.md, addendum "we
   terminate TLS, not the cloud"): per listener of `modules/settings` `load_balancer`, a forwarding rule

@@ -27,8 +27,9 @@ for t in gitleaks yq jq git; do command -v "$t" >/dev/null || { echo "FAIL no $t
 # The base repository: what ci/security.sh reads, committed, and a bin/ of the pinned binaries' names (empty files:
 # the govulncheck stub reads none), the stubs and the real gitleaks and yq.
 base=$work/base
-mkdir -p "$base/ci" "$base/bin/tflint.d/x" "$base/bin/providers/x"
+mkdir -p "$base/ci" "$base/modules/settings" "$base/bin/tflint.d/x" "$base/bin/providers/x"
 cp "$here/ci/security.sh" "$here/ci/gitlab-project.gitlab-ci.yml" "$base/ci/"
+cp "$here/modules/settings/main.tf" "$base/modules/settings/"
 printf '/bin/\n/security/\n' > "$base/.gitignore"
 echo "a clean tree" > "$base/README.md"
 printf 'exceptions:\n' > "$base/security-exceptions.yaml"
@@ -46,10 +47,13 @@ git -C "$base" -c user.name=t -c user.email=t@t commit -qm base
 # repo: a fresh copy of the base repository, its path on stdout.
 repo() { local r; r=$(mktemp -d "$work/r.XXXX") && cp -a "$base/." "$r/" && echo "$r"; }
 commit() { git -C "$1" -c user.name=t -c user.email=t@t add -A && git -C "$1" -c user.name=t -c user.email=t@t commit -qm "$2"; }
-# scan REPO [VAR=VALUE...]: ci/security.sh in REPO with those variables; its exit code, its output in REPO/log.
+# scan REPO [VAR=VALUE...]: ci/security.sh in REPO with those variables (a STUB_TRIVY_JSON is the CI image's, unless
+# STUB_TRIVY_IMAGE names another); its exit code, its output in REPO/log.
+image=$(yq -r .default.image "$here/ci/gitlab-project.gitlab-ci.yml")
+crates=$(sed -n '/^output "crates_cache"/,/^}/s/^ *image *= *"\(.*\)"$/\1/p' "$here/modules/settings/main.tf")
 scan() {
   local r=$1; shift
-  env "$@" "$r/ci/security.sh" > "$r/log" 2>&1
+  env STUB_TRIVY_IMAGE="$image" "$@" "$r/ci/security.sh" > "$r/log" 2>&1
 }
 verdict() { jq -r .verdict "$1/security/report.json" 2>/dev/null; }
 exceptions() { # REPO ID EXPIRES [EXTRA-LINE]: security-exceptions.yaml with that one entry, committed
@@ -72,8 +76,9 @@ else
   fail "a clean tree fails: $(tail -5 "$r/log")"
 fi
 [ "$(jq -r .commit "$r/security/report.json" 2>/dev/null)" = "$(git -C "$r" rev-parse HEAD)" ] || fail "the report does not name the commit"
-image=$(yq -r .default.image "$here/ci/gitlab-project.gitlab-ci.yml")
 grep -qx "trivy $image" "$r/stub.log" 2>/dev/null && ok "trivy scans the CI image, by its digest" || fail "trivy scanned: $(cat "$r/stub.log" 2>/dev/null)"
+[[ $crates =~ @sha256:[0-9a-f]{64}$ ]] && grep -qx "trivy $crates" "$r/stub.log" 2>/dev/null &&
+  ok "trivy scans the crates.io proxy's image (modules/settings crates_cache), by its digest" || fail "trivy scanned: $(cat "$r/stub.log" 2>/dev/null), not [$crates]"
 for b in tofu tflint tflint-ruleset-google yq gitleaks osv-scanner trivy govulncheck terraform-provider-gitlab_v1 \
          terraform-provider-google_v8 terraform-provider-kubernetes_v3 terraform-provider-anthropic_v1; do
   grep -q "/$b\$" "$r/log" || fail "govulncheck did not scan $b"
@@ -128,6 +133,14 @@ tooling() {
 r=$(repo)
 scan "$r" STUB_TRIVY_JSON="$work/high-fixed.json" && tooling "$r" trivy CVE-2026-0001 'the CI image: libfoo@1.0' &&
   ok "a HIGH finding with a fixed version in the CI image passes, reported as CI tooling (trivy)" || fail "trivy HIGH: $(tail -5 "$r/log")"
+r=$(repo)
+scan "$r" STUB_TRIVY_JSON="$work/high-fixed.json" STUB_TRIVY_IMAGE="$crates" && tooling "$r" trivy CVE-2026-0001 "the crates.io proxy's image: libfoo@1.0" &&
+  ok "a HIGH finding with a fixed version in the crates.io proxy's image passes, reported as CI tooling (trivy)" || fail "trivy HIGH in the proxy: $(tail -5 "$r/log")"
+r=$(repo)
+sed -i '/^output "crates_cache"/,/^}/s/@sha256:[0-9a-f]*"/:1.31.10-alpine"/' "$r/modules/settings/main.tf" && commit "$r" unpinned
+scan "$r" && fail "a crates.io proxy's image not by digest passes" ||
+  { grep -q "PROBLEM trivy: the crates.io proxy's image is not pinned by digest" "$r/log" && ok "a crates.io proxy's image not by digest fails" || fail "an unpinned proxy image: $(tail -3 "$r/log")"; }
+r=$(repo)
 exceptions "$r" CVE-2026-0001 2999-12-31
 scan "$r" STUB_TRIVY_JSON="$work/high-fixed.json" && [ "$(jq -r '.findings[0].excepted' "$r/security/report.json")" = CVE-2026-0001 ] &&
   ! grep -q '^TOOLING' "$r/log" && ok "an unexpired exception accepts a tooling finding" || fail "an exception did not accept it: $(tail -3 "$r/log")"

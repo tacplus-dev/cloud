@@ -21,6 +21,9 @@
 #     global address `gateway` (the dev stack's), a regional external address, or an external forwarding rule but the
 #     TCP proxy's on it; in the source, a global address without prevent_destroy, so that no apply destroys it and its
 #     IP with it;
+#   - not public (#136): in a plan, a Cloud Run service whose ingress is not INGRESS_TRAFFIC_INTERNAL_ONLY (or
+#     INTERNAL_LOAD_BALANCER), or is known only after apply, and any service of the v1 API (google_cloud_run_service),
+#     whose ingress is an annotation: the crates.io proxy admits its project's network alone, never the internet;
 #   - we terminate TLS, not the cloud (the decision's addendum, #21): in a plan, the one external forwarding rule is
 #     global, EXTERNAL_MANAGED and TCP, on the address gateway, to a target TCP proxy (the global external proxy Network
 #     Load Balancer, passing TLS through unopened); a certificate (Compute's or Certificate Manager's), an SSL policy,
@@ -227,6 +230,16 @@ plan_check() {
          | select(($after.load_balancing_scheme // "EXTERNAL") | IN("EXTERNAL", "EXTERNAL_MANAGED"))
          | select(tcp_proxy_on_gateway($rc; $after; $unknown) | not)
          | "\($a) is an external forwarding rule but a TCP proxy'"'"'s (global, EXTERNAL_MANAGED, TCP) on the global address gateway: the one way in"),
+        # Not public (#136): a Cloud Run service admits its project'"'"'s network (or an internal load balancer) alone.
+        (select(.type == "google_cloud_run_service")
+         | "\($a) is a Cloud Run service of the v1 API: a google_cloud_run_v2_service, whose ingress the policy reads, with ingress INGRESS_TRAFFIC_INTERNAL_ONLY"),
+        (select(.type == "google_cloud_run_v2_service")
+         | if any($unknown[]; . == "ingress") then
+             "\($a) is a Cloud Run service with ingress known only after apply: only load balancers are public (INGRESS_TRAFFIC_INTERNAL_ONLY)"
+           else ($after.ingress // "INGRESS_TRAFFIC_ALL") as $in
+             | select($in | IN("INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER") | not)
+             | "\($a) is a Cloud Run service with ingress \($in), reached from the internet: only load balancers are public (INGRESS_TRAFFIC_INTERNAL_ONLY)"
+           end),
         (select(.type | test("^google_certificate_manager_|^google_compute_(region_)?(ssl_certificate|managed_ssl_certificate|ssl_policy|target_https?_proxy|target_ssl_proxy|url_map)$"))
          | "\($a) is a \(.type): we terminate TLS, not the cloud (no certificate, SSL policy, HTTP(S) or SSL proxy or URL map on Google'"'"'s side)"),
         (select(.type | test("^google_[a-z0-9_]+_iam_(member|binding|policy)$"))

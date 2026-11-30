@@ -73,6 +73,7 @@ HOST_ROLES=(
   roles/artifactregistry.admin                # the registries and their IAM
   roles/logging.configWriter                  # the log views: hub-audit-autoscaler (#85), once modules/settings' autoscaler_log is true
   roles/cloudquotas.admin                     # the dev pools' quota preferences: C4A CPUs and Hyperdisk Balanced GB (#88)
+  roles/run.admin                             # the crates.io proxy's Cloud Run service in each project (#136)
 )
 TOO_MUCH=(roles/owner roles/editor)
 

@@ -73,3 +73,8 @@ output "ghcr_cache" {
     readers = local.ghcr_cache_readers
   }
 }
+
+output "crates_cache" {
+  description = "The crates.io caching proxy (#136): Cargo's registry URL for it (sparse+https://<service>.run.app/index/), which the looper VMs give the looper; null without crates_cache."
+  value       = var.crates_cache == null ? null : module.crates_cache[0].registry
+}

@@ -187,6 +187,22 @@ output "ghcr_cache" {
   }
 }
 
+output "crates_cache" {
+  description = <<-EOT
+    The crates.io caching proxy (#136; Jody, 2026-11-30: "We use Google's native stuff for everything except for Rust.
+    And for Rust, we just run our own."): in each project, a Cloud Run service of the official nginx image (image, by
+    digest: nginx:1.31.10-alpine, a multi-arch index) that Cargo replaces crates-io with (modules/crates-cache), its
+    project's networks alone reaching it, over Private Google Access, never the NAT. Its crates are kept in a bucket
+    and deleted days after they were stored; it scales to zero, and to max_instances at most. The ci project's
+    looper VMs give it to the looper (LOOPER_CRATES_MIRROR); the dev project's is the cluster's (stack output).
+  EOT
+  value = {
+    image         = "docker.io/library/nginx@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
+    days          = 30
+    max_instances = 3
+  }
+}
+
 output "deployments" {
   description = <<-EOT
     The deployments whose pipelines own their TLS certificates (decisions/certificates-by-pipeline-2026-11-03.md,

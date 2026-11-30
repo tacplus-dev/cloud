@@ -112,3 +112,8 @@ output "ghcr_cache" {
   description = "The pull-through cache of ghcr.io (#134): where the cluster pulls a ghcr.io image from (<region>-docker.pkg.dev/<project>/<repository>, then its ghcr.io path); null without ghcr_cache."
   value       = var.ghcr_cache == null ? null : "${google_artifact_registry_repository.ghcr[0].location}-docker.pkg.dev/${google_project.dev.project_id}/${google_artifact_registry_repository.ghcr[0].repository_id}"
 }
+
+output "crates_cache" {
+  description = "The crates.io caching proxy (#136): Cargo's registry URL for it (sparse+https://<service>.run.app/index/), for tacplus-dev/cluster's CI jobs; null without crates_cache."
+  value       = var.crates_cache == null ? null : module.crates_cache[0].registry
+}

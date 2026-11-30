@@ -61,7 +61,7 @@ Work arrives as issues; see github.com/tacplus-dev/looper.
 |---|---|
 | `bootstrap/bootstrap.sh` | Jody's one-time script (below). |
 | `modules/settings` | The names every stack shares: the parent folder (an input, never written here), region, project IDs, the pipeline's identity, the looper VMs and the reserved machines, tacplus-ci's quotas. |
-| `modules/folder`, `modules/projects/ci`, `modules/projects/dev`, `modules/gitlab` | The modules. |
+| `modules/folder`, `modules/projects/ci`, `modules/projects/dev`, `modules/gitlab`, `modules/crates-cache` | The modules (`crates-cache`, the crates.io proxy each project module calls, #136). |
 | `stacks/<folder\|ci\|dev\|gitlab\|anthropic>` | The five roots, each its own state (`gs://tacplus-bootstrap-tofu-state/<stack>`), OpenTofu and providers pinned exactly, `.terraform.lock.hcl` with every provider's hashes, `tests/` (its plan against mock providers). |
 | `ci/gitlab-project.gitlab-ci.yml` | The GitLab project's `.gitlab-ci.yml`, with `CLOUD_COMMIT` set (`ci/pin.sh`). |
 | `ci/*.sh` | `tools` (pinned tools, by checksum), `security` (the security job), `gitlab-provider`, `kubernetes-provider` and `anthropic-provider` (those providers, built from source), `anthropic-token` (the anthropic provider's ID tokens, one per exchange), `tofurc` (OpenTofu installs those builds only), `lint`, `checks`, `policy`, `tofu` (plan, apply, drift), `drift`, `audit` (the drift's live audit), `hub-audit` (the audit job's report, below, The hub's audit), `iam-ready` (a new project's IAM gate), `dns` (the drift's DNS check), `pools` (the drift's pool check), `idle-runners` (`plan:ci`'s check that the retired pools' runners are idle, #113), `unlock-runners` (`apply:gitlab`'s first step: the locked runners its plan deletes unlocked, #124), `expiry` (the drift's expiry check), `build-ci` (tacplus-dev/build's `.gitlab-ci.yml`, checked, linted and tried before its apply), `lib` (credentials), `lock`, `pin`. |
@@ -286,11 +286,12 @@ request and nightly schedule:
   and its google ruleset, yq, gitleaks, OSV-Scanner, Trivy and govulncheck, the `gitlab`, `kubernetes` and `google`
   providers (`bin/`). shellcheck is not Go;
 - **gitleaks** on the tree and its whole history (the job fetches it: a shallow clone fails);
-- **Trivy** on the CI image the jobs run in, by its digest (`default.image`).
+- **Trivy** on the CI image the jobs run in, by its digest (`default.image`), and on the crates.io proxy's image, by its
+  digest (`modules/settings` `crates_cache`, #136; below, The crates.io proxy).
 
 **The policy** is looper-scan's (tacplus-dev/looper#225): every finding has a `scope`, `shipped` (OSV-Scanner and
 gitleaks: the tree, its lock files and its history) or `tooling` (govulncheck on the pinned binaries, Trivy on the CI
-image: what only our pipelines run), and only a shipped one fails (tacplus-dev/roadmap
+image and the crates.io proxy's: what only our pipelines and builds run), and only a shipped one fails (tacplus-dev/roadmap
 `decisions/security-gates-ship-only-2026-11-23.md`, #101). It fails on any shipped secret, and on any shipped HIGH or
 CRITICAL finding that has a fixed version, unless an unexpired entry of `security-exceptions.yaml` names it (its ID or
 an alias) and, with a `where` (a path or a path glob, looper-scan's: `*` within a path segment, `**` across them), the
@@ -386,6 +387,9 @@ The host organization's admin (its own pipeline, outside this repository) provid
     until then that apply fails on them. Their calls count against `tacplus-dev` (#90), whose Cloud Quotas API the dev
     stack enables, with `serviceusage.services.use` there from `roles/serviceusage.serviceUsageAdmin`: the bootstrap
     need not be run again for them (it enables the API in `tacplus-bootstrap` too, which no stack relies on).
+  - `roles/run.admin`: the crates.io proxy's Cloud Run service in each project, its ingress and its invoker check (#136;
+    below, The crates.io proxy). Granted before the first `apply:ci` and `apply:dev` that make it: until then the
+    host's `roles/owner` on the folder covers it, and without either that apply fails on it.
 
   A role here is one a stack's resource needs (`tests/apis_test.sh` names the API of each); a new kind of resource
   is a new line here, and the host's grant, before its first apply. Nothing beyond these, and nothing at the
@@ -830,6 +834,52 @@ Artifact Registry in the region never crosses the NAT. `modules/projects/ci/ghcr
   through it once the looper reads `LOOPER_GHCR_MIRROR` (its half, tacplus-dev/looper); the cluster's runners' job and
   helper images and the pipelines' build images through tacplus-dev's once tacplus-dev/cluster and the pipelines name
   it (their halves).
+
+## The crates.io proxy
+
+#136 (Jody, 2026-11-30: "We use Google's native stuff for everything except for Rust. And for Rust, we just run our
+own."): Artifact Registry has no Cargo format, so every crate a Rust build fetched crossed the NAT (#134). In each
+project, `tacplus-ci` and `tacplus-dev`, a Cargo sparse registry that is a pull-through cache of crates.io:
+`modules/crates-cache`, called by `modules/projects/{ci,dev}/crates-cache.tf`, its image and sizes in `modules/settings`
+(`crates_cache`).
+
+- **What:** a Cloud Run service `crates` of the official nginx image, by digest (multi-arch; `nginx:1.31.10-alpine`),
+  configured by `modules/crates-cache/nginx.conf`: `/index/config.json` is its own (crates are downloaded from it),
+  `/index/…` is passed to `index.crates.io` uncached (small files Cargo revalidates by ETag), and `/crates/…` is served
+  from its bucket, a miss fetched from `static.crates.io` and stored (a crate's version never changes; Cargo checks each
+  against the index's checksum; only a whole 200 is stored). Its access log says, per request, `upstream=-` for a crate
+  from the bucket and `upstream=<address>` for one fetched (Cloud Logging, the service's logs).
+- **Why this:** Kellnr is a registry first (a database, its own users and index) that proxies on the side, and Pulp's
+  `pulp_rust` is a Django application with PostgreSQL and workers; either is a service to run and upgrade. A pull-through
+  cache of crates.io needs only to pass the index and keep the crates: nginx does that in one file, is maintained, serves
+  the sparse index as plain HTTP, stores into a bucket mounted with Cloud Storage FUSE, and its image is multi-arch
+  (arm64 included), though Cloud Run runs it on its own machines.
+- **Off the NAT:** the subnets have Private Google Access, which reaches a `run.app` URL on Google's network; the
+  service's own egress to crates.io is Cloud Run's, not the network's. The audit's Cloud NAT table (below, The hub's
+  audit) shows the gateways' bytes.
+- **Not public:** ingress `INGRESS_TRAFFIC_INTERNAL_ONLY`, so only its own project's networks reach it (each project has
+  its own, since another project's network is not internal to it); no invoker IAM, as Cargo sends no Google token, and
+  what it serves is crates.io's, public already. `ci/policy.sh` refuses a Cloud Run service with any other ingress, one
+  known only after apply, and the v1 API's. Its account `crates` reads and writes its bucket alone
+  (`storage.objectUser`, authoritative).
+- **No standing cost:** it scales to zero (at most `max_instances`, 3), billed by the request (`cpu_idle`); its bucket
+  `<project>-crates`, in the region, private, without soft delete, deletes a crate 30 days after it was stored (the next
+  build fetches it again).
+- **Its URL:** Cargo's registry URL, `sparse+<the service's run.app URL>/index/`, the stacks' output `crates_cache`.
+  In `tacplus-ci` it is the project's metadata `looper-crates-mirror`, which `files/looper-vm.sh` on every looper VM and
+  reserved machine tells the container (`LOOPER_CRATES_MIRROR`; only a `sparse+https://….run.app/index/` URL). The
+  project's, not the templates': the URL is known only once the service exists, and one unknown value makes a
+  template's whole metadata unknown at plan, which `ci/policy.sh` refuses. The cluster's runners take the dev stack's.
+- **A build with the proxy down:** Cargo reads `[source]` from a config file or `--config` only, not from environment
+  variables, and with the replacement written and the proxy down it fails after its retries. So the builds' configuration
+  probes `config.json` first and writes the replacement only on a 200; otherwise the build fetches from crates.io as
+  before, and says so in one line. That is the looper's half (tacplus-dev/looper#310, the looper VMs' builds) and the
+  cluster's (tacplus-dev/cluster#83, the CI jobs), each tested there. The fleet's image builds run on Cloud Build, whose
+  workers are not on these networks: their fetches never crossed the NAT.
+- **Its grant:** `roles/run.admin`, the host's (above, What the host organization provides), and the Cloud Run API
+  enabled in each project.
+- **Its scan:** the security job's Trivy scans its image by digest, as CI tooling (reported, never failing), as it
+  does the CI image (above, Security checks).
 
 ## The release registry
 
