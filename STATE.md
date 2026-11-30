@@ -366,7 +366,8 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-29 by th
   metadata. A check machine's group (`reserved_vm_check`, 0..1, a manual standby, never the plan's) stops its VM when
   every check ended idle, keeping its disk; the merger's (at 1, the plan's) is the orchestrator: `files/looper-vm.sh
   kick`, every minute, starts a check machine at rest whose `looper-check needed` says so (`looperVmResizer` on the
-  check groups alone; a check machine's on its own). On every VM it cuts the build containers off from the metadata
+  check groups alone; a check machine's on its own), asked in the container `looper-vm-needed` (the merger's is
+  `looper-vm`), its output in Cloud Logging (#132). On every VM it cuts the build containers off from the metadata
   server (a `DOCKER-USER` rule, or nothing starts). `ci/pools.sh` does not report a VM its group means to keep
   stopped. Tested with the ci stack's plan tests, `tests/looper_vm_test.sh` and `tests/pools_test.sh`. On main: the
   next `apply:ci` brings the merger up and leaves the check machines at 0 until the merger starts one. Not seen live:
