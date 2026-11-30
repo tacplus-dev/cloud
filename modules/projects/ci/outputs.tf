@@ -65,3 +65,11 @@ output "releases" {
     readers         = var.releases.readers
   }
 }
+
+output "ghcr_cache" {
+  description = "The pull-through cache of ghcr.io (#134): where a ghcr.io image is pulled from in this project (<region>-docker.pkg.dev/<project>/<repository>, then its ghcr.io path), and its readers; null without ghcr_cache."
+  value = var.ghcr_cache == null ? null : {
+    mirror  = local.ghcr_mirror
+    readers = local.ghcr_cache_readers
+  }
+}

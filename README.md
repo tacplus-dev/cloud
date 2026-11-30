@@ -521,6 +521,11 @@ project's protected `main` becomes, through the pipeline's own provider.
     the region's C4A VMs not stopped, and the GB of its Hyperdisk Balanced disks;
   - **utilization** over the last hour, the maximum of its 10-minute windows (Cloud Monitoring): each VM's CPU, each GKE
     node's CPU (of its allocatable), and each container's CPU and memory used against its requests in namespace `ci`;
+  - **Cloud NAT** (#134), over the last 24 hours (Cloud Monitoring, each series summed over the day): the bytes
+    received and sent through each gateway (`router.googleapis.com/nat/*_bytes_count`) and by each VM
+    (`compute.googleapis.com/nat/*_bytes_count`), the most received first, a VM by its name (the inventory's, else its
+    system label for one deleted since, else its ID). NAT's data processing is billed by these bytes, so a jump shows
+    here a day after it starts, not on the bill;
   - **secrets:** their names and their versions' states only;
   - **registries** (#115): every Artifact Registry repository, in every location, its format, and each role's members
     on the repository's own policy: the release registry's writer and readers (below, The release registry) as the
@@ -795,6 +800,36 @@ cache only speeds a build up).
 **Not yet:** nothing is applied before Jody's bootstrap and the first pipeline, and the runners stay paused until they
 move off jody1-328023. Once twenty jobs have run here on fresh VMs, looper's `runner-image measure 20` should show no
 first-job image-pull failure (#4's acceptance).
+
+## The ghcr.io cache
+
+#134 (Jody, 2026-11-30: "we have to fix this. this is way over budget"): Cloud NAT's data processing was the largest
+line of November's bill ($342.85 of $867.85, 8,861.79 GiB, doubling weekly), nearly all of it images pulled from
+ghcr.io: the looper image is 3.42 GiB and `tacplus/build` 2.96 GiB (arm64, compressed), pulled by every fresh looper VM
+and by every CI job's pod on a spot node that starts empty. Both subnets have Private Google Access, so a pull from
+Artifact Registry in the region never crosses the NAT. `modules/projects/ci/ghcr-cache.tf` and
+`modules/projects/dev/ghcr-cache.tf`, their names in `modules/settings` (`ghcr_cache`).
+
+- **Where:** in each project an Artifact Registry remote repository of `https://ghcr.io` (Docker, custom upstream),
+  `us-central1-docker.pkg.dev/tacplus-ci/ghcr` and `us-central1-docker.pkg.dev/tacplus-dev/ghcr` (the stacks' output
+  `ghcr_cache`). A ghcr.io image is pulled by the same path and digest under it:
+  `ghcr.io/tacplus-dev/looper@sha256:...` is `us-central1-docker.pkg.dev/tacplus-ci/ghcr/tacplus-dev/looper@sha256:...`.
+  Artifact Registry fetches a layer from ghcr.io once, on Google's side.
+- **Upstream credential:** none. The images that fill the NAT, `tacplus-dev/looper` and `tacplus-dev/tacplus/build`, are
+  public packages. A private package would need one (PROPOSALS.md): a read-only token (a classic token with
+  `read:packages` alone) in Secret Manager, not the reader App's, whose installation token lives an hour while a remote
+  repository keeps a static password.
+- **Its readers:** `artifactregistry.reader`, authoritative: in `tacplus-ci` the looper VMs' and the reserved machines'
+  accounts, written out; in `tacplus-dev` the nodes' account (`gke-nodes`). Nobody writes either (a remote repository
+  takes no push).
+- **Lifecycle:** only a cache. A cached version is deleted 14 days after it was fetched; the next pull fetches it again.
+- **Who pulls through it:** the looper VMs and the reserved machines, whose images stay pinned as ghcr.io's in
+  `modules/settings`: the ci module gives each VM its image's path under the cache (`looper-image`), its container the
+  cache (`looper-ghcr-mirror`, `LOOPER_GHCR_MIRROR`), and `files/looper-vm.sh` pulls it as the VM's account through COS's
+  `docker-credential-gcr`, for that host alone. The builds the looper runs on the VM pull their `tacplus/build` image
+  through it once the looper reads `LOOPER_GHCR_MIRROR` (its half, tacplus-dev/looper); the cluster's runners' job and
+  helper images and the pipelines' build images through tacplus-dev's once tacplus-dev/cluster and the pipelines name
+  it (their halves).
 
 ## The release registry
 
@@ -1125,8 +1160,8 @@ deployment cluster, in `tacplus-ci` (`modules/projects/ci/looper-vms.tf`; the pr
 stock Container-Optimized OS for arm64 (`modules/settings`' `cos_arm64_image`). The VM has no external address (NAT), no SSH key, the
 project's keys blocked and no firewall rule to it; its window is Cloud Logging. One cloud-init for every project
 (`files/looper-vm-cloud-init.yaml`, `files/looper-vm.sh`, tested by `tests/looper_vm_test.sh`) reads the repository,
-the image (by digest; empty: nothing runs) and the VM's group from the metadata, pulls the image and runs it with the
-cache and the container socket; when the container exits 0 (idle), the VM sizes its own group to 0. Before the
+the image (by digest; empty: nothing runs) and the VM's group from the metadata, pulls the image (through the ghcr.io
+cache, above, #134) and runs it with the cache and the container socket; when the container exits 0 (idle), the VM sizes its own group to 0. Before the
 container starts, the containers it starts through the socket (the builds, on Docker's bridge) are cut off from the
 VM's metadata server, and so from its account's tokens (#111; the panel's finding 5): one rule in `DOCKER-USER` refuses
 every TCP port of 169.254.169.254 but DNS's; if it cannot be made, nothing starts.

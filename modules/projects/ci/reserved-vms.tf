@@ -134,7 +134,8 @@ resource "google_compute_instance_template" "reserved_vm" {
     looper-repo            = each.value.repo
     looper-org             = each.value.org
     looper-except          = local.reserved_vm_except[each.key]
-    looper-image           = each.value.image
+    looper-image           = local.vm_images[each.value.image]
+    looper-ghcr-mirror     = local.ghcr_mirror
     looper-group           = local.reserved_vm_group[each.key]
     looper-env             = local.reserved_vm_env[each.key]
     looper-checks          = each.value.role == "merger" ? local.reserved_vm_kicks : ""
@@ -146,6 +147,8 @@ resource "google_compute_instance_template" "reserved_vm" {
   lifecycle {
     create_before_destroy = true
   }
+  # Its image is pulled through the ghcr.io cache: the VM it starts may read it.
+  depends_on = [google_artifact_registry_repository_iam_binding.ghcr]
 }
 
 # The merger's machine: one VM while it has an image, none before; the plan alone sizes it (no kicker, no idle exit),

@@ -33,7 +33,7 @@ trap 'rm -rf "$work"' EXIT
 unset CLOUD_COMMIT CI_PIPELINE_URL CI_JOB_URL
 export STUB_AUDIT=$here/tests/fixtures/hub-audit STUB_LOG=$work/log PATH=$here/tests/stub/hub-audit:$PATH
 export MONITORING_API=http://monitoring.stub STUB_API=http://monitoring.stub AUDIT_NOW=1795435200
-export STUB_START=2026-11-23T11:00:00Z STUB_END=2026-11-23T12:00:00Z
+export STUB_START=2026-11-23T11:00:00Z STUB_END=2026-11-23T12:00:00Z STUB_DAY_START=2026-11-22T12:00:00Z
 export LOGGING_API=http://logging.stub STUB_LOGGING_API=http://logging.stub STUB_LOG_START=2026-11-23T06:00:00Z STUB_CA=stub-ca
 export CLOUDQUOTAS_API=http://cloudquotas.stub STUB_CLOUDQUOTAS_API=http://cloudquotas.stub
 export AUDIT_AUTOSCALER_LOG=true
@@ -58,7 +58,7 @@ audit audit-ci audit-dev
 cmp -s "$work/stdout" "$work/out/audit.md" && ok "the job's log shows audit.md" || fail "stdout is not audit.md"
 
 # The shape: the hub reads these keys.
-is "audit.json's sections" 'keys' '["autoscaler","commit","errors","exposure","findings","generated","inventory","job","pipeline","projects","quotas","region","registries","scheduling","secrets","unavailable","utilization"]'
+is "audit.json's sections" 'keys' '["autoscaler","commit","errors","exposure","findings","generated","inventory","job","nat","pipeline","projects","quotas","region","registries","scheduling","secrets","unavailable","utilization"]'
 is "the exposure's" '.exposure | keys' '["external_addresses","external_ips","load_balancers","open_ingress"]'
 is "the inventory's" '.inventory | keys' '["disks","negs","node_pools","vms"]'
 is "the utilization's" '.utilization | keys' '["containers","nodes","vms","window"]'
@@ -112,6 +112,17 @@ is "the ci namespace's containers: CPU and memory used against requested, every 
   '[{"project":"audit-dev","cluster":"dev","pod":"gitlab-runner-0","container":"runner","cpu_used_max":0.01,"cpu_requested":0.1,"memory_used_max":null,"memory_requested":null},{"project":"audit-dev","cluster":"dev","pod":"runner-job-1","container":"build","cpu_used_max":3.25,"cpu_requested":2,"memory_used_max":4294967296,"memory_requested":2147483648}]'
 grep -qx 'curl audit-dev ctr-cpu ALIGN_RATE p2' "$STUB_LOG" && ok "Monitoring's next page is read" || fail "the second page was not read: $(grep curl "$STUB_LOG")"
 
+# Cloud NAT (#134): the bytes through each gateway and each VM over the last 24 hours, summed (a VM's protocols, a
+# gateway's points), the most received first; a VM by its name in the inventory, else its system label (one deleted
+# since), else its ID.
+is "NAT's window: the last 24 hours" '.nat.window' '{"start":"2026-11-22T12:00:00Z","end":"2026-11-23T12:00:00Z"}'
+is "NAT bytes by gateway, received and sent" '.nat.gateways' \
+  '[{"project":"audit-dev","region":"us-central1","router":"dev","gateway":"dev","received_bytes":665719930880,"sent_bytes":0},{"project":"audit-ci","region":"us-central1","router":"runners","gateway":"runners","received_bytes":44023414784,"sent_bytes":1288490188}]'
+is "NAT bytes by VM, its protocols summed, named by the inventory, its system label or its ID" '.nat.vms' \
+  '[{"project":"audit-ci","vm":"runner-shared-abcd","zone":"us-central1-a","gateway":"runners","received_bytes":33285996544,"sent_bytes":1073741824},{"project":"audit-ci","vm":"looper-vm-tacplus-dev-x1y2","zone":"us-central1-b","gateway":"runners","received_bytes":10737418240,"sent_bytes":214748364},{"project":"audit-ci","vm":"instance 8003","zone":"us-central1-b","gateway":"runners","received_bytes":536870912,"sent_bytes":0}]'
+grep -qx 'curl audit-dev nat-vm-rx ALIGN_SUM first' "$STUB_LOG" && grep -qx 'curl audit-ci nat-gw-tx ALIGN_SUM first' "$STUB_LOG" &&
+  ok "NAT's bytes are read in each project, summed over the day" || fail "NAT's reads: $(grep nat "$STUB_LOG")"
+
 # The spot nodes (#85): what fills each, the pods on it with their requests and owner (a GitLab job's by its URL), against
 # its allocatable; a pod's requests are its containers' (or an init container's, if more) and none is 0. Not a normal
 # node's.
@@ -150,7 +161,7 @@ grep -qx 'gcloud artifacts repositories get-iam-policy releases --location=us-ce
 is "an API not enabled: noted, not an error" '.unavailable' '[{"project":"audit-ci","what":"clusters","why":"its API is not enabled"}]'
 
 # The one read-only path: lists and describes, the token for Monitoring, and its timeSeries.list.
-grep -vE '^curl [a-z-]+ autoscaler [a-z0-9]+$|^curl kube [0-9.]+ (nodes|pods|events)$|^gcloud (auth print-access-token|compute (firewall-rules|instances|addresses|forwarding-rules|network-endpoint-groups|disks) list --project=[a-z-]+ --format=json|container clusters list --project=[a-z-]+ --format=json|compute (project-info describe|regions describe us-central1) --project=[a-z-]+ --format=json|secrets list --project=[a-z-]+ --format=json|secrets versions list [a-z-]+ --project=[a-z-]+ --format=json|artifacts repositories list --project=[a-z-]+ --format=json|artifacts repositories get-iam-policy [a-z-]+ --location=[a-z0-9-]+ --project=[a-z-]+ --format=json)$|^curl [a-z-]+ [a-z-]+ ALIGN_(MAX|RATE) [a-z0-9]+$|^curl [a-z-]+ quotaInfos (CPUS-PER-VM-FAMILY|HDB-TOTAL-GB)-per-project-region$|^curl [a-z-]+ quotaPreferences [a-z0-9]+$' "$STUB_LOG" &&
+grep -vE '^curl [a-z-]+ autoscaler [a-z0-9]+$|^curl kube [0-9.]+ (nodes|pods|events)$|^gcloud (auth print-access-token|compute (firewall-rules|instances|addresses|forwarding-rules|network-endpoint-groups|disks) list --project=[a-z-]+ --format=json|container clusters list --project=[a-z-]+ --format=json|compute (project-info describe|regions describe us-central1) --project=[a-z-]+ --format=json|secrets list --project=[a-z-]+ --format=json|secrets versions list [a-z-]+ --project=[a-z-]+ --format=json|artifacts repositories list --project=[a-z-]+ --format=json|artifacts repositories get-iam-policy [a-z-]+ --location=[a-z0-9-]+ --project=[a-z-]+ --format=json)$|^curl [a-z-]+ [a-z-]+ ALIGN_(MAX|RATE|SUM) [a-z0-9]+$|^curl [a-z-]+ quotaInfos (CPUS-PER-VM-FAMILY|HDB-TOTAL-GB)-per-project-region$|^curl [a-z-]+ quotaPreferences [a-z0-9]+$' "$STUB_LOG" &&
   fail "the audit runs more than its reads" || ok "the audit only lists, describes and reads Monitoring, the autoscaler's view, Cloud Quotas, the registries' policies and the cluster's nodes and pods: no secret's value, no image"
 [ "$(grep -c '^gcloud auth print-access-token$' "$STUB_LOG")" = 1 ] && ! grep -rq stub-token "$work/out" "$work/stdout" "$work/err" &&
   ok "one Monitoring token, never written out" || fail "the token: $(grep -c print-access-token "$STUB_LOG") reads, or in the report"
@@ -163,7 +174,8 @@ for h in "# Cloud audit, 2026-11-23T12:00:00Z" "No exposure finding." "## Exposu
   "### Spot nodes: requested against allocatable" "### Pods on the spot nodes" "### Pods not scheduled" \
   "## Cluster autoscaler, 2026-11-23T06:00:00Z to 2026-11-23T12:00:00Z" \
   "### Its events on the cluster's objects (as Kubernetes keeps them, about an hour)" "### No scale-up, by pool, zone and reason" "### Scale-up errors" \
-  "## Secrets (names and version states only)" "## Registries (each role's members on the repository's own policy)"; do
+  "## Secrets (names and version states only)" "## Registries (each role's members on the repository's own policy)" \
+  "## Cloud NAT, 2026-11-22T12:00:00Z to 2026-11-23T12:00:00Z (the bytes through it)" "### By gateway" "### By VM, the most received first"; do
   grep -qxF -- "$h" "$work/out/audit.md" || fail "audit.md has no [$h]"
 done
 grep -qxF '| audit-dev | dev | spot | c4a-standard-4 | true | 0 | 3 | 1 |' "$work/out/audit.md" &&
@@ -172,6 +184,8 @@ grep -qxF '| audit-dev | dev | spot | c4a-standard-4 | true | 0 | 3 | 1 |' "$wor
   grep -qxF '| audit-dev | dev | runner-job-1 | build | 3.25 | 2 | 4096 MiB | 2048 MiB |' "$work/out/audit.md" &&
   grep -qxF '| audit-dev | seatrials-gateway | us-central1-a | 1 | GCE_VM_IP_PORT | seatrials/gateway:8443 |' "$work/out/audit.md" &&
   grep -qxF '| audit-ci | runner-token-shared | 2 ENABLED, 1 DESTROYED |' "$work/out/audit.md" &&
+  grep -qxF '| audit-ci | us-central1 | runners | runners | 41 | 1.2 |' "$work/out/audit.md" &&
+  grep -qxF '| audit-ci | looper-vm-tacplus-dev-x1y2 | us-central1-b | runners | 10 | 0.2 |' "$work/out/audit.md" &&
   grep -qxF '| audit-ci | releases | us-central1 | DOCKER | roles/artifactregistry.reader | serviceAccount:seatrials-deploy@audit-dev.iam.gserviceaccount.com |' "$work/out/audit.md" &&
   grep -qxF '| audit-dev | seatrials | us-central1 | DOCKER | roles/artifactregistry.reader | serviceAccount:gke-nodes@audit-dev.iam.gserviceaccount.com, serviceAccount:seatrials-deploy@audit-dev.iam.gserviceaccount.com |' "$work/out/audit.md" &&
   grep -qxF '| audit-ci | us-central1 | CPUS | 10.0 | 24.0 | - | - | - |' "$work/out/audit.md" &&
@@ -203,7 +217,7 @@ is "Cloud Quotas not enabled: noted, not an error, its limits unknown" '[.unavai
 audit audit-ci missing
 [ "$rc" = 1 ] && ok "a read it cannot make fails the audit" || fail "missing: exit $rc"
 is "each read that failed is an error" '[.errors[] | select(.project == "missing") | .what]' \
-  '["firewall rules","VMs","addresses","forwarding rules","network endpoint groups","disks","clusters","the project'"'"'s quotas","the quotas of us-central1","the C4A CPU quota","secrets","registries","the VMs'"'"' CPU","the nodes'"'"' CPU","the containers'"'"' CPU","the containers'"'"' CPU requests","the containers'"'"' memory","the containers'"'"' memory requests","the cluster autoscaler'"'"'s log"]'
+  '["firewall rules","VMs","addresses","forwarding rules","network endpoint groups","disks","clusters","the project'"'"'s quotas","the quotas of us-central1","the C4A CPU quota","secrets","registries","the VMs'"'"' CPU","the nodes'"'"' CPU","the containers'"'"' CPU","the containers'"'"' CPU requests","the containers'"'"' memory","the containers'"'"' memory requests","the VMs'"'"' NAT bytes received","the VMs'"'"' NAT bytes sent","the NAT gateways'"'"' bytes received","the NAT gateways'"'"' bytes sent","the cluster autoscaler'"'"'s log"]'
 is "the other project is still reported" '[.inventory.vms[] | .project] | unique' '["audit-ci"]'
 
 # Until the host grants the log views (modules/settings autoscaler_log false), the autoscaler is not read, and that is noted.

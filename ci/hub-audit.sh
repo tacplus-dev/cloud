@@ -17,6 +17,9 @@
 #     the GB of REGION's Hyperdisk Balanced disks, zonal and regional;
 #   - utilization, over the last hour, the maximum of 10-minute windows (Cloud Monitoring): each VM's CPU, each GKE
 #     node's CPU (of its allocatable), and each container's CPU and memory used against its requests in namespace ci;
+#   - Cloud NAT (#134), over the last 24 hours (Cloud Monitoring, summed): the bytes received and sent through each
+#     gateway, and by each VM, the most received first, a VM by its name in the inventory, else its system label (one
+#     deleted since), else its ID: NAT's data processing is billed by those bytes;
 #   - secrets: their names and their versions' states, never a value;
 #   - registries (#115): every Artifact Registry repository, in every location, its format, and each role's members on
 #     its own policy (the release repository's readers and writer among them), read through hub-audit's custom role
@@ -58,7 +61,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 now=${AUDIT_NOW:-$(date -u +%s)}
 end=$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ) && start=$(date -u -d "@$((now - 3600))" +%Y-%m-%dT%H:%M:%SZ) &&
-  log_start=$(date -u -d "@$((now - 6 * 3600))" +%Y-%m-%dT%H:%M:%SZ) || exit 2
+  log_start=$(date -u -d "@$((now - 6 * 3600))" +%Y-%m-%dT%H:%M:%SZ) && day_start=$(date -u -d "@$((now - 86400))" +%Y-%m-%dT%H:%M:%SZ) ||
+  exit 2
 api=${MONITORING_API:-https://monitoring.googleapis.com}
 logging=${LOGGING_API:-https://logging.googleapis.com}
 cloudquotas=${CLOUDQUOTAS_API:-https://cloudquotas.googleapis.com}
@@ -94,17 +98,18 @@ else
   jq -nc --arg e "$(head -c 300 "$tmp/token.err" | tr '\n' ' ')" '{project: "", what: "a Monitoring token", error: $e}' >> "$tmp/errors"
 fi
 unset token
-# series PROJECT FILE WHAT ALIGNER FILTER: the time series of FILTER over the hour, aligned to 10-minute windows by
-# ALIGNER, every page, as one array in FILE ([] and the failure if a page is refused).
+# series PROJECT FILE WHAT ALIGNER FILTER [START PERIOD]: the time series of FILTER over the hour, aligned to 10-minute
+# windows by ALIGNER (or from START to the end, in PERIOD windows: NAT's day, in one), every page, as one array in FILE
+# ([] and the failure if a page is refused).
 series() {
-  local p=$1 f=$2 what=$3 aligner=$4 filter=$5 page='' code n=0
+  local p=$1 f=$2 what=$3 aligner=$4 filter=$5 from=${6:-$start} period=${7:-600s} page='' code n=0
   echo '[]' > "$f"
   [ -f "$tmp/auth" ] || return 1
   while :; do
     n=$((n + 1))
     code=$(curl -sS -G -o "$f.page" -w '%{http_code}' -H @"$tmp/auth" "$api/v3/projects/$p/timeSeries" \
-      --data-urlencode "filter=$filter" --data-urlencode "interval.startTime=$start" --data-urlencode "interval.endTime=$end" \
-      --data-urlencode "aggregation.alignmentPeriod=600s" --data-urlencode "aggregation.perSeriesAligner=$aligner" \
+      --data-urlencode "filter=$filter" --data-urlencode "interval.startTime=$from" --data-urlencode "interval.endTime=$end" \
+      --data-urlencode "aggregation.alignmentPeriod=$period" --data-urlencode "aggregation.perSeriesAligner=$aligner" \
       --data-urlencode "pageSize=1000" ${page:+--data-urlencode "pageToken=$page"} 2> "$f.err")
     if [ "$code" != 200 ] || ! jq -e 'type == "object"' "$f.page" > /dev/null 2>&1; then
       { echo "HTTP ${code:-none}"; cat "$f.page" 2>/dev/null; } >> "$f.err"
@@ -262,6 +267,11 @@ for p in "$@"; do
   series "$p" "$d/m-ctr-cpu-req.json" "the containers' CPU requests" ALIGN_MAX "metric.type = \"kubernetes.io/container/cpu/request_cores\" AND $ns"
   series "$p" "$d/m-ctr-mem.json" "the containers' memory" ALIGN_MAX "metric.type = \"kubernetes.io/container/memory/used_bytes\" AND metric.labels.memory_type = \"non-evictable\" AND $ns"
   series "$p" "$d/m-ctr-mem-req.json" "the containers' memory requests" ALIGN_MAX "metric.type = \"kubernetes.io/container/memory/request_bytes\" AND $ns"
+  # Cloud NAT's bytes (#134), by VM and by gateway, summed over the day.
+  series "$p" "$d/m-nat-vm-rx.json" "the VMs' NAT bytes received" ALIGN_SUM 'metric.type = "compute.googleapis.com/nat/received_bytes_count"' "$day_start" 86400s
+  series "$p" "$d/m-nat-vm-tx.json" "the VMs' NAT bytes sent" ALIGN_SUM 'metric.type = "compute.googleapis.com/nat/sent_bytes_count"' "$day_start" 86400s
+  series "$p" "$d/m-nat-gw-rx.json" "the NAT gateways' bytes received" ALIGN_SUM 'metric.type = "router.googleapis.com/nat/received_bytes_count"' "$day_start" 86400s
+  series "$p" "$d/m-nat-gw-tx.json" "the NAT gateways' bytes sent" ALIGN_SUM 'metric.type = "router.googleapis.com/nat/sent_bytes_count"' "$day_start" 86400s
   if [ "$autoscaler_log" = true ]; then
     entries "$p" "$d/autoscaler.json" "the cluster autoscaler's log"
   else
@@ -281,7 +291,7 @@ for p in "$@"; do
     jq -nc --arg p "$p" '{project: $p, what: "its lists", error: "cannot read them"}' >> "$tmp/errors"
 done
 
-jq -n --arg start "$start" --arg end "$end" --arg log_start "$log_start" --arg autoscaler_log "$autoscaler_log" --arg region "$region" --arg commit "${CLOUD_COMMIT:-}" \
+jq -n --arg start "$start" --arg end "$end" --arg log_start "$log_start" --arg day_start "$day_start" --arg autoscaler_log "$autoscaler_log" --arg region "$region" --arg commit "${CLOUD_COMMIT:-}" \
   --arg pipeline "${CI_PIPELINE_URL:-}" --arg job "${CI_JOB_URL:-}" \
   --slurpfile ps <(cat "$tmp"/p/*.json 2>/dev/null | jq -s .) \
   --slurpfile errors <(jq -s . "$tmp/errors") --slurpfile unavailable <(jq -s . "$tmp/unavailable") '
@@ -290,6 +300,9 @@ jq -n --arg start "$start" --arg end "$end" --arg log_start "$log_start" --arg a
   def ref: split("/") | .[-2:] | join("/");
   def scope: if .region then (.region | base) elif .zone then (.zone | base) else "global" end;
   def maxv: [.points[]?.value | (.doubleValue // (.int64Value | tonumber?)) // empty] | max;
+  def sumv: [.points[]?.value | (.doubleValue // (.int64Value | tonumber?)) // empty] | add // 0;
+  # A NAT series key and its bytes, the series summed.
+  def bytes(f): group_by(f) | map({key: (.[0] | f | tojson), value: (map(sumv) | add)}) | from_entries;
   def world: IN("0.0.0.0/0", "::/0", "allUsers", "allAuthenticatedUsers");
   # An autoscaler message: its ID and parameters.
   def msg: .messageId + (if (.parameters // []) | length > 0 then ": " + (.parameters | join(", ")) else "" end);
@@ -412,6 +425,24 @@ jq -n --arg start "$start" --arg end "$end" --arg log_start "$log_start" --arg a
         | $e[] | .timestamp as $t | .payload.resultInfo.results[]? | select(.errorMsg)
         | {project: $p, time: $t, event_id: .eventId, error: (.errorMsg | msg), pools: ($tried[.eventId] // [])}]
     },
+    nat: {
+      window: {start: $day_start, end: $end},
+      gateways: ([$ps[] | .project as $p
+        | def key: .resource.labels | [.region, .router_id, .gateway_name];
+          (.m_nat_gw_rx | bytes(key)) as $rx | (.m_nat_gw_tx | bytes(key)) as $tx
+        | [.m_nat_gw_rx[], .m_nat_gw_tx[] | key] | unique[]
+        | {project: $p, region: .[0], router: .[1], gateway: .[2], received_bytes: ($rx[tojson] // 0), sent_bytes: ($tx[tojson] // 0)}]
+        | sort_by(-.received_bytes, .project, .gateway)),
+      vms: ([$ps[] | .project as $p
+        | ([.instances[] | select(.id) | {key: (.id | tostring), value: .name}] | from_entries) as $names
+        | def key: [.resource.labels.instance_id, .resource.labels.zone, .metric.labels.nat_gateway_name];
+          (.m_nat_vm_rx | bytes(key)) as $rx | (.m_nat_vm_tx | bytes(key)) as $tx
+        | ([.m_nat_vm_rx[], .m_nat_vm_tx[] | {key: .resource.labels.instance_id, value: .metadata.systemLabels.name} | select(.value)] | from_entries) as $labels
+        | [.m_nat_vm_rx[], .m_nat_vm_tx[] | key] | unique[]
+        | {project: $p, vm: ($names[.[0]] // $labels[.[0]] // "instance \(.[0])"), zone: .[1], gateway: .[2],
+           received_bytes: ($rx[tojson] // 0), sent_bytes: ($tx[tojson] // 0)}]
+        | sort_by(-.received_bytes, .project, .vm))
+    },
     secrets: [$ps[] | .project as $p | .secrets[] | {project: $p} + .],
     registries: $registries,
     findings: ([$open[] | select(.disabled | not)
@@ -430,6 +461,7 @@ jq -r '
   def pct: if . == null then null else (. * 1000 | round / 10 | tostring) + "%" end;
   def cores: if . == null then null else (. * 1000 | round / 1000 | tostring) end;
   def mib: if . == null then null else (. / 1048576 | round | tostring) + " MiB" end;
+  def gib: . / 1073741824 * 100 | round / 100;
   "# Cloud audit, \(.generated)", "",
   "Projects \(.projects | join(", ")), region \(.region); tacplus-dev/cloud@\(.commit | if . == "" then "unknown" else . end), read as hub-audit. \(if .pipeline != "" then "Pipeline: \(.pipeline)." else "" end)", "",
   (if (.findings | length) > 0 then "**Exposure findings (the job fails):**", "", (.findings[] | "- \(.)"), "" else "No exposure finding.", "" end),
@@ -474,6 +506,11 @@ jq -r '
     [.autoscaler.no_scale_up[] | [.project, .pool, .zone, .reason, .count, .first, .last, .pods]]),
   "### Scale-up errors", "", table(["project", "time", "event", "error", "pools tried"];
     [.autoscaler.scale_up_errors[] | [.project, .time, .event_id, .error, [.pools[] | "\(.pool) \(.zone) +\(.requested)"]]]),
+  "## Cloud NAT, \(.nat.window.start) to \(.nat.window.end) (the bytes through it)", "",
+  "### By gateway", "", table(["project", "region", "router", "gateway", "received GiB", "sent GiB"];
+    [.nat.gateways[] | [.project, .region, .router, .gateway, (.received_bytes | gib), (.sent_bytes | gib)]]),
+  "### By VM, the most received first", "", table(["project", "VM", "zone", "gateway", "received GiB", "sent GiB"];
+    [.nat.vms[] | [.project, .vm, .zone, .gateway, (.received_bytes | gib), (.sent_bytes | gib)]]),
   "## Secrets (names and version states only)", "", table(["project", "secret", "versions"];
     [.secrets[] | [.project, .name, [.versions[] | "\(.version) \(.state)"]]]),
   "## Registries (each role'"'"'s members on the repository'"'"'s own policy)", "", table(["project", "repository", "location", "format", "role", "members"];

@@ -293,5 +293,30 @@ mkdir -p "$root/var/lib/looper-cache/cargo" && echo kept > "$root/var/lib/looper
 looper run
 [ "$(cat "$root/var/lib/looper-cache/cargo/x" 2>/dev/null)" = kept ] && ok "a usable cache is kept" || fail "a usable cache was not kept"
 
+# Through the ghcr.io cache (#134): an image of Artifact Registry is pulled as the VM's account, through COS's
+# docker-credential-gcr for its host alone, in a Docker config of the boot's own (/run); the container is told the
+# cache (LOOPER_GHCR_MIRROR) for its builds' images. A ghcr.io image is pulled with no such config; a looper-ghcr-mirror
+# that is no Artifact Registry repository is left out, said.
+mirror=us-central1-docker.pkg.dev/tacplus-ci/ghcr
+world "$mirror/tacplus-dev/looper@sha256:$(printf '%064d' 1)"
+printf %s "$mirror" > "$stub/attributes/looper-ghcr-mirror"
+looper run
+[ "$rc" = 0 ] && grep -qxF "docker pull $mirror/tacplus-dev/looper@sha256:$(printf '%064d' 1)" "$stub/docker" &&
+  [ "$(cat "$stub/docker-config" 2>/dev/null)" = "$root/run/looper-vm/docker" ] &&
+  [ "$(jq -c . "$root/run/looper-vm/docker/config.json" 2>/dev/null)" = '{"credHelpers":{"us-central1-docker.pkg.dev":"gcr"}}' ] &&
+  ok "an Artifact Registry image is pulled through docker-credential-gcr for its host alone" || fail "the cache's pull: exit $rc, docker: $(cat "$stub/docker"), config: $(cat "$stub/docker-config" "$root/run/looper-vm/docker/config.json" 2>&1)"
+grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus -e LOOPER_GHCR_MIRROR=$mirror $mirror/tacplus-dev/looper@sha256:$(printf '%064d' 1) looper-vm --repo tacplus" "$stub/docker" &&
+  ok "the container is told the cache, LOOPER_GHCR_MIRROR" || fail "the mirror's container: $(cat "$stub/docker")"
+world "$image"
+printf %s "$mirror" > "$stub/attributes/looper-ghcr-mirror"
+looper run
+[ "$rc" = 0 ] && [ ! -e "$stub/docker-config" ] && grep -qxF "docker pull $image" "$stub/docker" &&
+  ok "a ghcr.io image is pulled with no credential helper" || fail "a ghcr.io pull: $(cat "$stub/docker" "$stub/docker-config" 2>&1)"
+world "$image"
+printf %s 'ghcr.io/x; rm -rf /' > "$stub/attributes/looper-ghcr-mirror"
+looper run
+[ "$rc" = 0 ] && ! grep -q LOOPER_GHCR_MIRROR "$stub/docker" && grep -qF 'looper-ghcr-mirror [ghcr.io/x; rm -rf /] is no Artifact Registry repository: left out' "$work/out" &&
+  ok "a looper-ghcr-mirror that is no Artifact Registry repository is left out, said" || fail "a bad mirror: $(cat "$stub/docker")"
+
 [ "$failed" = 0 ] || { echo "--- output"; cat "$work/out"; }
 exit "$failed"

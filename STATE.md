@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-11-29 by the looper (#129).
+Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by the looper (#134).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -377,6 +377,18 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-29 by th
   for the check's token (tacplus-dev/looper#249; PROPOSALS.md); until then a started check machine fails, stops after
   its fifth failure in a row, and the merger's machine backs off (15 minutes, doubled, to 6 hours). Reports open merge requests (`LOOPER_VM_MR=0` removed 2026-11-29, once the first
   rolling check was seen green on tacplus 3b0e395).
+- **The ghcr.io caches, off the NAT (#134; Jody, 2026-11-30: Cloud NAT's data processing 40% of the bill):** in
+  `tacplus-ci` and `tacplus-dev` an Artifact Registry remote repository `ghcr` of `https://ghcr.io` (anonymous: the
+  images pulled are public), its cached versions deleted after 14 days, read by the VMs' accounts (ci) and `gke-nodes`
+  (dev) alone; both subnets have Private Google Access, so a pull through it skips the NAT. The looper VMs and the
+  reserved machines pull their image by its path under the ci cache (pins stay ghcr.io's in `modules/settings`), as
+  the VM's account through COS's `docker-credential-gcr`, and the container is told the cache (`LOOPER_GHCR_MIRROR`).
+  The audit (`ci/hub-audit.sh`) reports Cloud NAT's bytes over 24 hours by gateway and by VM. Waiting on: the looper's
+  builds through `LOOPER_GHCR_MIRROR` (tacplus-dev/looper#307) and the cluster's runners and pipelines' images
+  through tacplus-dev's cache (tacplus-dev/cluster#81); then the rest by the audit's numbers (PROPOSALS.md); the
+  budget alert is the host's. Not verified against real GCP: the remote repository's creation, a COS VM's pull
+  through `docker-credential-gcr`, and the NAT metrics' labels (the audit's first run shows them). #134's done-when
+  (both gateways' bytes down tenfold, NAT under $5 a day) is measured after those land.
 - **The public entry: a TCP proxy, TLS passed through (#21):** the dev stack's `load-balancer.tf` makes Google's global
   external proxy Network Load Balancer on the address `gateway` (decisions/network-exposure-2026-11-03.md, addendum "we
   terminate TLS, not the cloud"): per listener of `modules/settings` `load_balancer`, a forwarding rule

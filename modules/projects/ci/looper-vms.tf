@@ -221,14 +221,16 @@ resource "google_compute_instance_template" "looper_vm" {
   }
 
   # Stock Container-Optimized OS (point 10): cloud-init from user-data, the OS's own Docker, no OS update (the image
-  # changes only with its pin). Its project and image are metadata, no secret. No SSH: no ssh-keys, and the
-  # project's keys blocked.
+  # changes only with its pin). Its project and image are metadata, no secret: a ghcr.io image by its path under the
+  # ghcr.io cache (ghcr-cache.tf, #134), which looper-ghcr-mirror names to the container for its builds' images. No
+  # SSH: no ssh-keys, and the project's keys blocked.
   metadata = {
     user-data              = templatefile("${path.module}/files/looper-vm-cloud-init.yaml", { script = file("${path.module}/files/looper-vm.sh") })
     looper-repo            = each.value.org == "" ? each.key : ""
     looper-org             = each.value.org
     looper-except          = each.value.org == "" ? "" : join(",", local.looper_vm_own)
-    looper-image           = each.value.image
+    looper-image           = local.vm_images[each.value.image]
+    looper-ghcr-mirror     = local.ghcr_mirror
     looper-group           = local.looper_vm_group[each.key]
     google-logging-enabled = "true"
     cos-update-strategy    = "update_disabled"
@@ -238,6 +240,8 @@ resource "google_compute_instance_template" "looper_vm" {
   lifecycle {
     create_before_destroy = true
   }
+  # Its image is pulled through the ghcr.io cache: the VM it starts may read it.
+  depends_on = [google_artifact_registry_repository_iam_binding.ghcr]
 }
 
 # Sized by the kicker (to 1) and the VM itself (idle, to 0), never by a plan. No instance_lifecycle_policy: a VM its

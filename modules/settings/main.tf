@@ -172,6 +172,21 @@ output "releases" {
   }
 }
 
+output "ghcr_cache" {
+  description = <<-EOT
+    The pull-through cache of ghcr.io (#134; Jody, 2026-11-30: Cloud NAT's data processing was 40% of the bill): in
+    each project, an Artifact Registry remote repository of https://ghcr.io named repository in the region, reached
+    over Private Google Access, never the NAT. The looper VMs and the reserved machines (the ci project's) and the dev
+    cluster's nodes pull a ghcr.io image by its path under it, <region>-docker.pkg.dev/<project>/<repository>/<ghcr.io
+    path>, by the same digest; their pins here stay ghcr.io's. A cached version is deleted days after it was fetched
+    (only a cache: the next pull fetches it again, on Google's side). Anonymous upstream: the images pulled are public.
+  EOT
+  value = {
+    repository = "ghcr"
+    days       = 14
+  }
+}
+
 output "deployments" {
   description = <<-EOT
     The deployments whose pipelines own their TLS certificates (decisions/certificates-by-pipeline-2026-11-03.md,
