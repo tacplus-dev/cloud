@@ -168,12 +168,16 @@ merger_world() {
   printf '{\n "name": "check-tacplus-dev",\n "targetSize": 1\n}\n' > "$stub/group-check-tacplus-dev"
   printf '{\n "managedInstances": [\n  {\n   "instance": "https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-x1y2",\n   "instanceStatus": "TERMINATED"\n  }\n ]\n}\n' > "$stub/managed"
 }
-needed_run="docker run --rm --network host --log-driver=none -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_VM=1 -e LOOPER_FORGE=github -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CHECK_DIR=/var/lib/looper-cache/needed -e LOOPER_MERGER_KEY=tacplus-manager $image bash -c "
+needed_run="docker run --rm --name looper-vm-needed --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_VM=1 -e LOOPER_FORGE=github -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CHECK_DIR=/var/lib/looper-cache/needed -e LOOPER_MERGER_KEY=tacplus-manager $image bash -c "
 merger_world 0 1
 echo 0 > "$stub/needed-exit"
 looper kick
 grep -qF "$needed_run" "$stub/docker" && grep -q ' needed --repo tacplus$' "$stub/docker" && [ "$(grep -c ' needed ' "$stub/docker")" = 1 ] &&
   ok "a kick asks needed of a check machine at 0, in the looper image with the cache, and not of one running" || fail "the kick's question: $(cat "$stub/docker")"
+# Named, its output in Cloud Logging (#132): the machine's events tell the kick's exits from the merger's (looper-vm).
+grep -B1 -F "$needed_run" "$stub/docker" | head -n 1 | grep -qxF "docker rm -f looper-vm-needed" &&
+  grep -q 'kick: check-tacplus: stub: needed exit 0$' "$work/out" &&
+  ok "the kick's container is looper-vm-needed, any left one removed first, its last line still logged" || fail "the kick's name: $(cat "$stub/docker")"
 grep -qxF "POST https://compute.googleapis.com/compute/v1/$check_group/startInstances Bearer vm-token {\"instances\":[\"https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-x1y2\"]}" "$stub/calls" &&
   ! grep -q resize "$stub/calls" && ok "needed, the check machine's stopped VM is started (its cache disk with it)" || fail "the start: $(cat "$stub/calls")"
 merger_world 0 0

@@ -1160,7 +1160,8 @@ post`); the stopped VM keeps its boot disk, the cache, and costs only that. The 
 machine, at 1 while it has an image, sized by the plan alone, and the small orchestrator: every minute
 (`files/looper-vm.sh kick`, beside the merger's container) it asks `looper-check needed` of each check machine whose
 group runs no VM (in the looper image, as the merger's app: has main's head no verdict of the check, or a pending
-one?) and starts it (`startInstances`, or `resize` to 1 for its first VM). The drift's pool check does not report a VM
+one?, in the container `looper-vm-needed`, its output in Cloud Logging, the merger's being `looper-vm`) and starts it
+(`startInstances`, or `resize` to 1 for its first VM). The drift's pool check does not report a VM
 its group means to keep stopped.
 
 Each machine's account, its own name, keyless, writes logs and signs with its machine's GitHub App key alone:
