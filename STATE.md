@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#145).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#134).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -399,12 +399,22 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by th
   (dev) alone; both subnets have Private Google Access, so a pull through it skips the NAT. The looper VMs and the
   reserved machines pull their image by its path under the ci cache (pins stay ghcr.io's in `modules/settings`), as
   the VM's account through COS's `docker-credential-gcr`, and the container is told the cache (`LOOPER_GHCR_MIRROR`).
-  The audit (`ci/hub-audit.sh`) reports Cloud NAT's bytes over 24 hours by gateway and by VM. Waiting on: the looper's
-  builds through `LOOPER_GHCR_MIRROR` (tacplus-dev/looper#307) and the cluster's runners and pipelines' images
-  through tacplus-dev's cache (tacplus-dev/cluster#81); then the rest by the audit's numbers (PROPOSALS.md); the
-  budget alert is the host's. Not verified against real GCP: the remote repository's creation, a COS VM's pull
-  through `docker-credential-gcr`, and the NAT metrics' labels (the audit's first run shows them). #134's done-when
-  (both gateways' bytes down tenfold, NAT under $5 a day) is measured after those land.
+  The audit (`ci/hub-audit.sh`) reports Cloud NAT's bytes over 24 hours by gateway and by VM (its first table, 11-29/30,
+  the baseline: dev 665 GiB, ~640 of it to ~96 cold spot nodes; runners 327.8 GiB to 35 VMs). The looper's builds
+  (tacplus-dev/looper#307) and the runners' default job image (tacplus-dev/cluster#81) pull through the caches since.
+  **The Go and Maven caches** (#134, Jody's scope of 11-30): in both projects remote repositories `go`
+  (proxy.golang.org) and `maven` (Maven Central), 14 days; in ci read by `package-reader` alone, whose tokens the VMs'
+  accounts mint for their builds (project metadata `looper-go-proxy`, `looper-maven-mirror`, `looper-package-reader`,
+  told to the container as `LOOPER_GOPROXY`, `LOOPER_MAVEN_MIRROR`, `LOOPER_PACKAGE_READER`); in dev by the pods of the
+  namespace `ci` (Workload Identity's principal set). **Waiting on:** their users (tacplus-dev/looper#340,
+  tacplus-dev/cluster#87); the pipelines' own ghcr.io images in the pods (tacplus-dev/cluster#88; GKE's containerd
+  mirror cannot authenticate to Artifact Registry); and **the looper VMs' cache disk**, which does not hold because
+  an idle VM sizes its group to 0, deleting the VM and its boot disk (every start cold; PROPOSALS.md): the groups
+  become manual standby groups once the kicker starts a stopped VM (tacplus-dev/looper#339). The budget alert is
+  the host's. Not verified against real GCP: the remote repositories' creation (Go's upstream as
+  `common_repository`), a COS VM's pull through `docker-credential-gcr`, a token of `package-reader` or of a pod
+  reading the Go and Maven caches. #134's done-when (both gateways' bytes down tenfold, NAT under $5 a day) is
+  measured after those land.
 - **The crates.io proxy, off the NAT (#136; Jody, 2026-11-30: "for Rust, we just run our own"):** in `tacplus-ci` and
   `tacplus-dev` a Cloud Run service `crates` (`modules/crates-cache`) of the official nginx image by digest
   (`nginx:1.31.10-alpine`, `modules/settings` `crates_cache`), a Cargo sparse registry: the index passed to

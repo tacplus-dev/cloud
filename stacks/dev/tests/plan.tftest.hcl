@@ -104,6 +104,11 @@ run "stack" {
     condition     = output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/"
     error_message = "The stack does not give the crates.io proxy's registry URL, sparse+<its run.app URL>/index/."
   }
+  # The Go and Maven caches (#134): GOPROXY's and Maven's URLs for tacplus-dev/cluster's CI jobs.
+  assert {
+    condition     = output.package_caches == { go = "https://us-central1-go.pkg.dev/tacplus-dev/go", maven = "https://us-central1-maven.pkg.dev/tacplus-dev/maven" }
+    error_message = "The stack does not give the Go and Maven caches' URLs."
+  }
   # The pull-through cache of ghcr.io (#134): the prefix tacplus-dev/cluster's images move to.
   assert {
     condition     = output.ghcr_cache == "us-central1-docker.pkg.dev/tacplus-dev/ghcr"
@@ -241,10 +246,11 @@ run "dev" {
     }
     admiral = { pool = "fleet-kernels", provider = "seatrials", issuer = "https://seatrials.tacplus.dev", subject = "spiffe://tacplus.dev/system/services/admiral" }
     # As the stack gives GCP_QUOTA_CONTACT (#88).
-    quota_contact = "jody@example.com"
-    ghcr_cache    = { repository = "ghcr", days = 14 }
-    crates_cache  = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
-    tac_plus_zone = { zone = "tac-plus", domain = "tac.plus." }
+    quota_contact  = "jody@example.com"
+    ghcr_cache     = { repository = "ghcr", days = 14 }
+    crates_cache   = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
+    tac_plus_zone  = { zone = "tac-plus", domain = "tac.plus." }
+    package_caches = { go = "go", maven = "maven", days = 14, namespaces = ["ci"] }
   }
 
   # The quotas the pools need (#88), as Cloud Quotas preferences of tacplus-dev in the region, computed from the pools:
@@ -593,6 +599,17 @@ run "dev" {
   assert {
     condition     = google_artifact_registry_repository_iam_binding.ghcr[0].role == "roles/artifactregistry.reader" && google_artifact_registry_repository_iam_binding.ghcr[0].members == toset(["serviceAccount:gke-nodes@tacplus-dev.iam.gserviceaccount.com"]) && google_artifact_registry_repository_iam_binding.ghcr[0].repository == "ghcr" && output.ghcr_cache == "us-central1-docker.pkg.dev/tacplus-dev/ghcr"
     error_message = "The dev project's ghcr.io cache is not read by the nodes alone, or the module does not give its prefix us-central1-docker.pkg.dev/tacplus-dev/ghcr."
+  }
+  # The Go and Maven caches (#134): remote repositories of proxy.golang.org and of Maven Central in the region, their
+  # cached versions deleted after 14 days, read by the pods of the namespace ci alone (Workload Identity's principal
+  # set, under the project's number, computed at apply), never the nodes' account; the module gives their URLs.
+  assert {
+    condition     = { for k, r in google_artifact_registry_repository.package : k => [r.repository_id, r.location, r.project, r.format, r.mode, length(r.remote_repository_config[0].upstream_credentials), !r.cleanup_policy_dry_run, one(r.cleanup_policies).action, one(r.cleanup_policies).condition[0].older_than] } == { go = ["go", "us-central1", "tacplus-dev", "GO", "REMOTE_REPOSITORY", 0, true, "DELETE", "1209600s"], maven = ["maven", "us-central1", "tacplus-dev", "MAVEN", "REMOTE_REPOSITORY", 0, true, "DELETE", "1209600s"] } && google_artifact_registry_repository.package["go"].remote_repository_config[0].common_repository[0].uri == "https://proxy.golang.org" && google_artifact_registry_repository.package["maven"].remote_repository_config[0].maven_repository[0].public_repository == "MAVEN_CENTRAL"
+    error_message = "The dev project's Go and Maven caches are not remote repositories go of proxy.golang.org and maven of Maven Central in us-central1, their cached versions deleted after 14 days."
+  }
+  assert {
+    condition     = length(google_artifact_registry_repository_iam_binding.package) == 2 && alltrue([for b in google_artifact_registry_repository_iam_binding.package : b.role == "roles/artifactregistry.reader" && length(b.members) == 1 && can(regex("^principalSet://iam\\.googleapis\\.com/projects/[^/]+/locations/global/workloadIdentityPools/tacplus-dev\\.svc\\.id\\.goog/namespace/ci$", one(b.members)))]) && output.package_caches == { go = "https://us-central1-go.pkg.dev/tacplus-dev/go", maven = "https://us-central1-maven.pkg.dev/tacplus-dev/maven" }
+    error_message = "The dev project's Go and Maven caches are not read by the namespace ci's pods alone, or the module does not give their URLs."
   }
   # The crates.io proxy (#136; modules/crates-cache, tested in the ci stack): the module gives its registry URL.
   assert {

@@ -253,3 +253,18 @@ variable "crates_cache" {
   })
   default = null
 }
+
+variable "package_caches" {
+  description = "The Go and Maven caches (package-caches.tf, #134): Artifact Registry remote repositories named go (of proxy.golang.org) and maven (of Maven Central) in the region, whose cached versions are deleted days after they were fetched, read by the pods of namespaces (Workload Identity for GKE, by namespace). Null: none, and the builds fetch from the internet, through the NAT."
+  type = object({
+    go         = string
+    maven      = string
+    days       = number
+    namespaces = optional(list(string), [])
+  })
+  default = null
+  validation {
+    condition     = var.package_caches == null ? true : alltrue([for r in [var.package_caches.go, var.package_caches.maven] : can(regex("^[a-z][a-z0-9-]{0,62}$", r))]) && var.package_caches.go != var.package_caches.maven && var.package_caches.days >= 1 && floor(var.package_caches.days) == var.package_caches.days && alltrue([for n in var.package_caches.namespaces : can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", n))])
+    error_message = "The Go and Maven caches' repositories are not two repositories' IDs, their days not a whole number of 1 or more, or a namespace not a namespace's name."
+  }
+}

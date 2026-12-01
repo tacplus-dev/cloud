@@ -881,6 +881,29 @@ project, `tacplus-ci` and `tacplus-dev`, a Cargo sparse registry that is a pull-
 - **Its scan:** the security job's Trivy scans its image by digest, as CI tooling (reported, never failing), as it
   does the CI image (above, Security checks).
 
+## The Go and Maven caches
+
+#134 (Jody, 2026-11-30: "We use Google's native stuff for everything except for Rust"): after the images, what the
+looper VMs' builds and the cluster's CI jobs fetch at each cold start (Go modules, Maven artifacts) crosses the NAT. In
+each project, Artifact Registry remote repositories in the region, reached over Private Google Access:
+`modules/projects/{ci,dev}/package-caches.tf`, their names in `modules/settings` (`package_caches`).
+
+- **Where:** `go`, of `proxy.golang.org` (GOPROXY `https://us-central1-go.pkg.dev/<project>/go`), and `maven`, of Maven
+  Central (`https://us-central1-maven.pkg.dev/<project>/maven`): the stacks' output `package_caches`. Only caches: a
+  version cached 14 days ago is deleted, and the next fetch fetches it again, on Google's side.
+- **Who reads them:** neither takes an anonymous read, so a fetch carries a Google token. In `tacplus-ci` their one
+  reader is the account `package-reader`, keyless, which reads these two alone; the VMs' accounts alone mint its tokens
+  (`roles/iam.serviceAccountTokenCreator` on it), as the builds are cut off from the VM's own account (#111). The URLs and
+  the account are the project's metadata (`looper-go-proxy`, `looper-maven-mirror`, `looper-package-reader`), which
+  `files/looper-vm.sh` tells the container (`LOOPER_GOPROXY`, `LOOPER_MAVEN_MIRROR`, `LOOPER_PACKAGE_READER`): the
+  project's, so adding them replaced no looper VM. The looper hands its builds the reader's token
+  (tacplus-dev/looper#340). In `tacplus-dev` their readers are the pods of the namespace `ci` (Workload Identity for
+  GKE's principal set: every service account there, each pod's own token, never the nodes' account), which the CI
+  jobs use (tacplus-dev/cluster#87).
+- **Not verified against real GCP:** a Go fetch through the remote repository (gcloud's `--remote-go-repo`, which the
+  provider writes as `common_repository`), and a pod's token reading it; the first apply and the halves' first builds
+  show both.
+
 ## The release registry
 
 #115 (the hub's approval of its design B, on Jody's standing word, 2026-11-26, tacplus-dev/looper#265;

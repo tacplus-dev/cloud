@@ -368,5 +368,27 @@ for bad in 'https://crates-333.us-central1.run.app/index/' 'sparse+http://crates
     ok "a looper-crates-mirror [$bad] is left out, said" || fail "a bad crates mirror [$bad]: $(cat "$stub/docker")"
 done
 
+# The Go and Maven caches (#134): the container is told the project's metadata looper-go-proxy (LOOPER_GOPROXY) and
+# looper-maven-mirror (LOOPER_MAVEN_MIRROR), each an Artifact Registry repository's URL of its format, and the account
+# whose tokens read them, looper-package-reader (LOOPER_PACKAGE_READER), never the VM's; anything else there is left
+# out, said.
+goproxy=https://us-central1-go.pkg.dev/tacplus-ci/go maven=https://us-central1-maven.pkg.dev/tacplus-ci/maven
+reader=package-reader@tacplus-ci.iam.gserviceaccount.com
+world "$image"
+mkdir -p "$stub/project-attributes"
+printf %s "$goproxy" > "$stub/project-attributes/looper-go-proxy"
+printf %s "$maven" > "$stub/project-attributes/looper-maven-mirror"
+printf %s "$reader" > "$stub/project-attributes/looper-package-reader"
+looper run
+[ "$rc" = 0 ] && grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus -e LOOPER_GOPROXY=$goproxy -e LOOPER_MAVEN_MIRROR=$maven -e LOOPER_PACKAGE_READER=$reader $image looper-vm --repo tacplus" "$stub/docker" &&
+  ok "the container is told the Go and Maven caches and their reader" || fail "the package caches' container: exit $rc, $(cat "$stub/docker")"
+for bad in 'looper-go-proxy https://us-central1-maven.pkg.dev/tacplus-ci/go' 'looper-go-proxy https://proxy.golang.org' 'looper-maven-mirror https://us-central1-go.pkg.dev/tacplus-ci/maven' 'looper-maven-mirror https://repo1.maven.org/maven2 -e X=1' 'looper-package-reader looper-vm-tacplus@tacplus-ci.iam.gserviceaccount.com' 'looper-package-reader x@example.com'; do
+  world "$image"
+  mkdir -p "$stub/project-attributes" && printf %s "${bad#* }" > "$stub/project-attributes/${bad%% *}"
+  looper run
+  [ "$rc" = 0 ] && ! grep -qE 'LOOPER_(GOPROXY|MAVEN_MIRROR|PACKAGE_READER)' "$stub/docker" && grep -qF "${bad%% *} [${bad#* }] is no " "$work/out" &&
+    ok "a ${bad%% *} [${bad#* }] is left out, said" || fail "a bad ${bad%% *} [${bad#* }]: $(cat "$stub/docker")"
+done
+
 [ "$failed" = 0 ] || { echo "--- output"; cat "$work/out"; }
 exit "$failed"
