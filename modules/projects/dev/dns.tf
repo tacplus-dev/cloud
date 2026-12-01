@@ -98,6 +98,7 @@ resource "google_dns_managed_zone" "tac_plus" {
   name        = var.tac_plus_zone.zone
   dns_name    = var.tac_plus_zone.domain
   description = "${trimsuffix(var.tac_plus_zone.domain, ".")}: written only by tacplus-dev/cloud's pipeline"
+  visibility  = "public"
   labels      = { managed-by = "tacplus-dev-cloud" }
   dnssec_config {
     state = "on"
