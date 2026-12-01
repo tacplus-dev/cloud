@@ -379,8 +379,8 @@ output "cos_arm64_image" {
 output "looper_vms" {
   description = "The looper VMs (the ci module's looper_vms): per repository, its machine type (C4A), its Hyperdisk Balanced disk in GB, spot or not, and its image by digest (empty: none yet)."
   value = {
-    tacplus     = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:4d5b9c810a4e64695251c7b439b0fe2adae43f7a234bcef126bd190dc5e95e6d" }
-    tacplus-dev = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:4d5b9c810a4e64695251c7b439b0fe2adae43f7a234bcef126bd190dc5e95e6d", org = "tacplus-dev" }
+    tacplus     = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:635a78f7ecd69d7fb0b4db999dbd808d1c20869a92b01d5a64390c07f61afc54" }
+    tacplus-dev = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:635a78f7ecd69d7fb0b4db999dbd808d1c20869a92b01d5a64390c07f61afc54", org = "tacplus-dev" }
   }
 }
 
@@ -393,16 +393,16 @@ output "looper_vms" {
 # the quotas, none raised (Jody, 2026-11-25: "why do we need a CPU quota request??"; ci_cpus, ci_disks): tacplus's
 # check on C4A, 8 CPUs until the full gates are measured on it (tacplus-dev/looper#249 posts the peaks), the org's
 # check and the merger on T2A (pd-balanced), outside the C4A and Hyperdisk Balanced limits the looper VMs fill. image
-# is the looper image by digest: main-844bcbf (the merger lists the org's merge requests, tacplus-dev/looper#305; before it main-3dbd52f, looper#300; before it main-9b36fe2, main-c0d53ba, the first with looper-vm check and merger (tacplus-dev/looper#249,
+# is the looper image by digest: main-4cb4c27 (scan once #309, managers retired #273, lister #304, ROADMAP from main #326; before it main-844bcbf, looper#305; before it main-3dbd52f, looper#300; before it main-9b36fe2, main-c0d53ba, the first with looper-vm check and merger (tacplus-dev/looper#249,
 # #251; image.yml run 45964797642). key is the GitHub App key its account signs with: the checks' tacplus-check, the merger's
 # tacplus-merger (Jody made both and imported their keys, 2026-11-28; tacplus-manager until then); the ci stack gives
 # each its app's IDs (github_apps).
 output "reserved_vms" {
   description = "The reserved machines (the ci module's reserved_vms): per name, its role (check, the rolling check of main; merger, the merger), the tacplus-dev repository (repo) or org (org) it serves, its machine type (C4A, on Hyperdisk Balanced, or T2A, on pd-balanced), its disk in GB, its image by digest (empty: none yet, and no VM), and its GitHub App key."
   value = {
-    check-tacplus     = { role = "check", repo = "tacplus", machine_type = "c4a-standard-8", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:4d5b9c810a4e64695251c7b439b0fe2adae43f7a234bcef126bd190dc5e95e6d", key = "tacplus-check" }
-    check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:4d5b9c810a4e64695251c7b439b0fe2adae43f7a234bcef126bd190dc5e95e6d", key = "tacplus-check" }
-    merger            = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:4d5b9c810a4e64695251c7b439b0fe2adae43f7a234bcef126bd190dc5e95e6d", key = "tacplus-merger" }
+    check-tacplus     = { role = "check", repo = "tacplus", machine_type = "c4a-standard-8", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:635a78f7ecd69d7fb0b4db999dbd808d1c20869a92b01d5a64390c07f61afc54", key = "tacplus-check" }
+    check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:635a78f7ecd69d7fb0b4db999dbd808d1c20869a92b01d5a64390c07f61afc54", key = "tacplus-check" }
+    merger            = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:635a78f7ecd69d7fb0b4db999dbd808d1c20869a92b01d5a64390c07f61afc54", key = "tacplus-merger" }
   }
 }
 
