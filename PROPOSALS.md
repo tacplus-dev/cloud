@@ -860,15 +860,31 @@ the looper then marks it `promoted` or `declined` here with the date.
   from the deployments' measured requests. Why: on 2026-11-29 a stockout in one zone of a cluster pool failed cloud's
   `security` job 6 times and seatrials' `tools` job, which blocked every apply, the pool's own fix (#129) included.
   Today the `cloud`, `cluster` and `deploy` jobs also run inside the cluster they apply.
-- **NAT, after the ghcr.io cache: the rest, in the order the numbers say** (looper, #134, 2026-11-30). What: once the
-  audit's Cloud NAT table (`ci/hub-audit.sh`) shows the gateways' bytes after the looper VMs, the looper's builds and
-  the cluster pull through the ghcr.io caches, the next largest of: a remote Artifact Registry repository for Go
-  modules (`proxy.golang.org`) and a cache of crates (since #136, the crates.io proxy: README, The crates.io proxy) in
-  each project; `imagePullPolicy: IfNotPresent` for the images pinned by digest in the cluster's runners
-  (tacplus-dev/cluster); and the looper VMs' Docker image store on a disk kept across their starts (today the boot disk,
-  the cache, is deleted with the VM at every idle exit, so a fresh VM pulls everything again, from the cache now but
-  still minutes of it). Why: #134's done-when is both gateways' daily bytes down by an order of magnitude and the bill's
-  NAT line under $5 a day; the images were most of it, and these are what is left.
+- **NAT, after the ghcr.io cache: the rest, in the order the numbers say** (looper, #134, 2026-11-30; updated
+  2026-12-01). Done or filed since: the Go and Maven caches (README, The Go and Maven caches; their users
+  tacplus-dev/looper#340 and tacplus-dev/cluster#87), the crates.io proxy (#136), the runners' default job image
+  (tacplus-dev/cluster#81) and the pipelines' own ghcr.io images (tacplus-dev/cluster#88: GKE's containerd mirror
+  cannot authenticate to Artifact Registry, so the reference is rewritten in the pod instead). Left: the looper VMs'
+  cache disk (below), and whatever the audit's Cloud NAT table shows after those. Why: #134's done-when is both
+  gateways' daily bytes down by an order of magnitude and the bill's NAT line under $5 a day.
+- **The looper VMs keep their cache disk** (looper, #134, 2026-12-01; Jody's item 5). What: the looper VMs' groups
+  become manual standby groups as the check machines' (`reserved-vms.tf`): an idle VM is stopped (`stopInstances`),
+  its boot disk, the cache, kept; the kicker starts it (`startInstances`); a re-pin is a `REFRESH` of a running VM, not
+  a new one. Why: today an idle VM sizes its group to 0, which deletes the VM and its `auto_delete` boot disk, and the
+  kicker's resize to 1 makes a new VM (a new name) on an empty disk, so every start is cold (35 VMs and 327.8 GiB in a
+  day, the hub's baseline audit, 11-29/30); each re-pin replaces it too. Waits on tacplus-dev/looper#339: in manual
+  mode a resize to 1 makes a second VM rather than start the stopped one (the Hyperdisk quota is 500 of 500), so the
+  kicker must start a stopped VM first. Cost: the stopped VM's disks (2 x 200 GB Hyperdisk Balanced) are counted in the
+  quota already; their storage is paid all month rather than while up.
+- **The spot pool's churn, measured** (looper, #134, 2026-12-01; the hub's question 2). What: count the build pool's
+  node starts and their ends (scale-down, preemption) per day in the audit, from the cluster autoscaler's visibility log
+  (its `scaleDown` decisions) once `autoscaler_log` is true (the host's `logging.configWriter`). Why: ~96 spot nodes a
+  day for ~1,000 jobs. GKE's autoscaler (profile `BALANCED`, unset here) removes a node unneeded for about 10 minutes,
+  not configurable in GKE; the pool is 0 to 8, a gates job takes a whole c4a-standard-4, and pipelines come in bursts,
+  so a node lives a burst. Keeping one warm (`total_min_node_count = 1`) costs a spot c4a-standard-4 all day (cents an
+  hour, ~$1.5 a day) and saves at most its own cold starts' bytes; once images, modules, artifacts and crates come
+  through the caches, a cold start crosses the NAT with next to nothing, so warmth would buy latency, not NAT. Not done
+  for that reason; the measured churn says whether latency is worth it.
 - **The crates.io proxy in the audit** (looper, #136, 2026-11-30). What: `ci/hub-audit.sh` (it runs in the cluster, on
   `tacplus-dev`'s network) fetches the dev proxy's `/index/config.json` and one crate, and reports the proxies' requests
   of the last 24 hours from their logs: how many from the bucket (`upstream=-`) and how many fetched from
