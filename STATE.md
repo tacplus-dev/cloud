@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#140).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#143).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -377,6 +377,16 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by th
   for the check's token (tacplus-dev/looper#249; PROPOSALS.md); until then a started check machine fails, stops after
   its fifth failure in a row, and the merger's machine backs off (15 minutes, doubled, to 6 hours). Reports open merge requests (`LOOPER_VM_MR=0` removed 2026-11-29, once the first
   rolling check was seen green on tacplus 3b0e395).
+  **Since #143:** check-tacplus did not start once tacplus main moved on 2026-12-01 (main unchecked since 2026-11-29),
+  and the kick's lines said only that a start was accepted. The kick now polls the start's operation to `DONE` and
+  logs its error, then the VM until it runs or its last attempt failed (`... could not be started: CODE: message`, a
+  refused start tried again at the next kick, no backoff; the merger's account reads the zone's operations,
+  `looperVmOperationReader`); it asks `needed` of a check machine running too, logged `running:`, so a lost check is
+  seen; and the check groups refresh a running VM on a re-pin (`REFRESH`, `REPLACE` only for the OS, machine or disk),
+  so a re-pin no longer kills a running check. **Not yet known:** why check-tacplus did not start (the kick's lines are
+  in tacplus-ci's Cloud Logging, which no looper reads; the new lines will say), and so whether tacplus main gets a
+  verdict within a gate's time of a merge once this is applied. A stopped VM keeps its template until it runs
+  (PROPOSALS.md).
 - **The ghcr.io caches, off the NAT (#134; Jody, 2026-11-30: Cloud NAT's data processing 40% of the bill):** in
   `tacplus-ci` and `tacplus-dev` an Artifact Registry remote repository `ghcr` of `https://ghcr.io` (anonymous: the
   images pulled are public), its cached versions deleted after 14 days, read by the VMs' accounts (ci) and `gke-nodes`
