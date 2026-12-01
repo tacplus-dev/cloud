@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by the looper (#136).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#140).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -75,8 +75,8 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by th
   `acme-account-<environment>` (only that identity adds, reads and lists versions: `viewer` since #68, the cert job
   lists them) and the zone `acme-challenge-<domain>` for
   `_acme-challenge.<domain>` (only it holds `dns.admin`), all authoritative bindings. Tested against mock providers
-  only. Interim: the same for tacplus.dev, by hand in jody1-328023 for `seatrials-deploy@jody1-328023`, with the
-  commands in the README (Certificates), which the hub runs.
+  only. The interim by hand in jody1-328023 for `seatrials-deploy@jody1-328023` (README, Certificates) went with that
+  project, shut down 2026-11-30 (#15).
 - **seatrials' deploy pipeline through tacplus-dev (#68, fleet-seatrials#48):** its first deploy child pipeline was
   refused three grants, now in the dev stack: `roles/storage.legacyBucketReader` for `seatrials-build` on
   `tacplus-dev-seatrials-build` (Cloud Build needs `storage.buckets.get`, which objectAdmin lacks), `secretmanager.viewer`
@@ -634,14 +634,14 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-11-30 by th
   stack's also against a stub of gitlab.com's API, #17), so an API's
   refusal (a role missing, a name taken) shows only in the first pipeline. The GitLab project `tacplus-dev/cloud`, its
   runner (tag `cloud`), `GCP_WIF_PROVIDER`, the reader app's install, and the schedule are the hub's
-  (README, Before the first pipeline); until Jody's registrar change, tacplus.dev resolves through the zone in
-jody1-328023, which the hub keeps alike (README, The tacplus.dev cutover). The test IdP's own load balancer and address
-in jody1-328023 do not carry over: in the new cluster it is on port 8443 of the address `gateway` (#21, PROPOSALS.md). The runners are
-  registered paused and the cluster is empty until the later move off jody1-328023; with no host Docker socket, the
-  jobs that use one (looper-docker, the host-socket gates) must move to build jobs first (looper#71). The build jobs
+  (README, Before the first pipeline). tacplus.dev is delegated to this repository's zone in `tacplus-dev` since Jody's
+  registrar change of 2026-11-07; jody1-328023's zones are gone, and Jody shut the project down on 2026-11-30 (Google
+  deletes it around 2026-12-30; #15). The test IdP is on port 8443 of the address `gateway` in the new cluster (#21,
+  PROPOSALS.md). The looper's jobs run on the in-cluster runners (looper#84), their builds as build jobs with no host
+  Docker socket (looper#71). The build jobs
   do not use the cache yet: tacplus-dev/build's jobs need its `id_tokens` and BuildKit and compiler cache
-  configuration (tacplus-dev/tacplus#315). The challenge zone's delegation and seatrials' move to its identity in `tacplus-dev` (copying the
-  certificate's versions, no new order) wait for that move (README, Certificates). Follow-ups in PROPOSALS.md.
-- **Blocked on:** the host's grants on the parent folder, Jody's bootstrap run (README, What the host organization
-  provides; What Jody runs, in order), the host's grants to `cloud-admin-pipeline`, then the hub's steps (no issue). The move off
-  jody1-328023 is #15.
+  configuration (tacplus-dev/tacplus#315). seatrials deploys as `seatrials-deploy@tacplus-dev` (#15, 2026-11-26); the
+  README's Certificates and The tacplus.dev cutover still describe the zone in jody1-328023 as live (PROPOSALS.md).
+  Follow-ups in PROPOSALS.md.
+- **Blocked on:** the host's swap of `cloud-admin-pipeline`'s grants on the parent folder from owner to the least set
+  (above, In a folder handed to it; README, What the host organization provides), then the hub's steps (no issue).

@@ -885,3 +885,8 @@ the looper then marks it `promoted` or `declined` here with the date.
   with an alert at the number Jody sets, by the host organization, which administers that account (this repository's
   pipeline has no right on it). Why: November's NAT line was seen on the bill, weeks after it began to
   double.
+- **The README after jody1-328023** (looper, #140, 2026-12-01). What: README's Certificates (the interim by hand in
+  jody1-328023), The tacplus.dev cutover ("until the registrar names it, the zone in jody1-328023 still answers") and
+  Moving off jody1-328023 rewritten as history: tacplus.dev is on this repository's zone since 2026-11-07, and Jody
+  shut jody1-328023 down on 2026-11-30 (Google deletes it around 2026-12-30; #15). Why: they still read as live steps
+  for the hub; #140 fixed only STATE.md.
