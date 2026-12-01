@@ -78,3 +78,12 @@ output "crates_cache" {
   description = "The crates.io caching proxy (#136): Cargo's registry URL for it (sparse+https://<service>.run.app/index/), which the looper VMs give the looper; null without crates_cache."
   value       = var.crates_cache == null ? null : module.crates_cache[0].registry
 }
+
+output "package_caches" {
+  description = "The Go and Maven caches (#134): GOPROXY's URL (https://<region>-go.pkg.dev/<project>/<repository>), Maven's (https://<region>-maven.pkg.dev/<project>/<repository>), and the account whose tokens read them; null without package_caches."
+  value = var.package_caches == null ? null : {
+    go     = google_compute_project_metadata_item.package_caches["go"].value
+    maven  = google_compute_project_metadata_item.package_caches["maven"].value
+    reader = local.package_reader
+  }
+}

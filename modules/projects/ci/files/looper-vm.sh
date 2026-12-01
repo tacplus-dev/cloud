@@ -16,8 +16,11 @@
 # already, and which the container is told (LOOPER_GHCR_MIRROR) for its builds' images; and the project's metadata
 # looper-crates-mirror (#136), Cargo's registry URL of the crates.io proxy (sparse+https://<service>.run.app/index/),
 # which the container is told (LOOPER_CRATES_MIRROR) for its builds' crates: the project's, as the URL is known only
-# once the proxy is made, and an unknown in a template's metadata hides all of it from ci/policy.sh's plan check. No
-# secret is in the metadata or here: the container fetches its own credentials as the VM's service account.
+# once the proxy is made, and an unknown in a template's metadata hides all of it from ci/policy.sh's plan check; and the
+# project's looper-go-proxy and looper-maven-mirror (#134), the Go and Maven caches' URLs, and looper-package-reader, the
+# account whose tokens read them, which the container is told (LOOPER_GOPROXY, LOOPER_MAVEN_MIRROR, LOOPER_PACKAGE_READER)
+# for its builds' modules and artifacts: the project's too, so that adding them replaced no VM. No secret
+# is in the metadata or here: the container fetches its own credentials as the VM's service account.
 #
 #   looper-vm.sh run    ExecStart: the cache directory, made usable or made again, never waited on (point 3); the
 #                       containers the main one starts through the socket (its builds, on Docker's bridge) cut off
@@ -118,6 +121,25 @@ cache_exec() {
   fi
 }
 
+# package_caches: the Go and Maven caches (#134), the project's metadata, as docker's -e arguments added to env: each
+# an Artifact Registry repository's URL of its format, and the one account whose tokens read them (package-reader,
+# never the VM's: the builds are cut off from the VM's account). Anything else there is left out, said.
+package_caches() {
+  local v key name re
+  for key in looper-go-proxy:LOOPER_GOPROXY:go looper-maven-mirror:LOOPER_MAVEN_MIRROR:maven looper-package-reader:LOOPER_PACKAGE_READER:; do
+    IFS=: read -r key name re <<< "$key"
+    v=$(project_metadata "$key")
+    [ -n "$v" ] || continue
+    if [ -n "$re" ] && [[ $v =~ ^https://[a-z0-9-]+-$re\.pkg\.dev/[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$ ]]; then
+      env+=(-e "$name=$v")
+    elif [ -z "$re" ] && [[ $v =~ ^package-reader@[a-z][a-z0-9-]*\.iam\.gserviceaccount\.com$ ]]; then
+      env+=(-e "$name=$v")
+    else
+      log "$key [$v] is no $([ -n "$re" ] && echo "Artifact Registry $re repository" || echo "package-reader account"): left out"
+    fi
+  done
+}
+
 run() {
   local repo org except image role mirror crates try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
   mkdir -p "$state" && rm -f "$state/stopping" "$state/idle"
@@ -162,6 +184,7 @@ run() {
   elif [ -n "$crates" ]; then
     log "looper-crates-mirror [$crates] is no Cloud Run sparse registry: left out"
   fi
+  package_caches
   registry_auth "$image"
   cache_ready
   if ! metadata_cutoff; then

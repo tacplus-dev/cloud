@@ -187,6 +187,23 @@ output "ghcr_cache" {
   }
 }
 
+output "package_caches" {
+  description = <<-EOT
+    The Go and Maven caches (#134; Jody, 2026-11-30: "We use Google's native stuff for everything except for Rust"): in
+    each project, an Artifact Registry remote repository of proxy.golang.org (go) and one of Maven Central (maven) in
+    the region, reached over Private Google Access, never the NAT; a cached version is deleted days after it was
+    fetched. Each needs a token: in the ci project, of the account package-reader, which reads them and the ghcr.io
+    cache alone and whose tokens the VMs' accounts mint for their builds (cut off from the VMs' own); in the dev
+    project, of the pods of the cluster's namespaces (Workload Identity, the CI jobs' ci).
+  EOT
+  value = {
+    go         = "go"
+    maven      = "maven"
+    days       = 14
+    namespaces = ["ci"]
+  }
+}
+
 output "crates_cache" {
   description = <<-EOT
     The crates.io caching proxy (#136; Jody, 2026-11-30: "We use Google's native stuff for everything except for Rust.

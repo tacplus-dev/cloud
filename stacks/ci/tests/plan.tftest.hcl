@@ -99,6 +99,11 @@ run "stack" {
     condition     = output.ghcr_cache.mirror == "us-central1-docker.pkg.dev/tacplus-ci/ghcr" && toset(output.ghcr_cache.readers) == toset([for k in ["check-tacplus", "check-tacplus-dev", "looper-vm-tacplus", "looper-vm-tacplus-dev", "merger"] : "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"])
     error_message = "The stack does not give the ghcr.io cache us-central1-docker.pkg.dev/tacplus-ci/ghcr, read by the looper VMs and the reserved machines."
   }
+  # The Go and Maven caches (#134): their URLs, and the account whose tokens read them.
+  assert {
+    condition     = output.package_caches == { go = "https://us-central1-go.pkg.dev/tacplus-ci/go", maven = "https://us-central1-maven.pkg.dev/tacplus-ci/maven", reader = "package-reader@tacplus-ci.iam.gserviceaccount.com" }
+    error_message = "The stack does not give the Go and Maven caches' URLs and their reader."
+  }
   # The crates.io proxy (#136): Cargo's registry URL for it, the looper VMs' builds'.
   assert {
     condition     = output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/"
@@ -1008,8 +1013,9 @@ run "reserved_vms" {
       check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "", key = "tacplus-manager", app_id = "5632100", installation_id = "179024536" }
       merger            = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:2222222222222222222222222222222222222222222222222222222222222222", key = "tacplus-manager", app_id = "5632100", installation_id = "179024536" }
     }
-    ghcr_cache   = { repository = "ghcr", days = 14 }
-    crates_cache = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
+    ghcr_cache     = { repository = "ghcr", days = 14 }
+    crates_cache   = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
+    package_caches = { go = "go", maven = "maven", days = 14 }
   }
   override_resource {
     target = google_iam_workload_identity_pool.loopers
@@ -1056,6 +1062,21 @@ run "reserved_vms" {
   assert {
     condition     = google_compute_project_metadata_item.crates_mirror[0].key == "looper-crates-mirror" && google_compute_project_metadata_item.crates_mirror[0].value == "sparse+https://crates-333.us-central1.run.app/index/" && google_compute_project_metadata_item.crates_mirror[0].project == "tacplus-ci" && output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/" && alltrue([for t in concat(values(google_compute_instance_template.reserved_vm), values(google_compute_instance_template.looper_vm)) : !contains(keys(t.metadata), "looper-crates-mirror")])
     error_message = "The project's looper-crates-mirror, or the module's crates_cache, is not the crates.io proxy's registry URL, or a template names it."
+  }
+  # The Go and Maven caches (#134): remote repositories of proxy.golang.org and of Maven Central in the region, their
+  # cached versions deleted after 14 days, read by package-reader alone, whose tokens the VMs' accounts alone mint; the
+  # URLs and the account are the project's metadata (none a template's: adding them replaced no looper VM).
+  assert {
+    condition     = { for k, r in google_artifact_registry_repository.package : k => [r.repository_id, r.location, r.project, r.format, r.mode, length(r.remote_repository_config[0].upstream_credentials), !r.cleanup_policy_dry_run, one(r.cleanup_policies).action, one(r.cleanup_policies).condition[0].tag_state, one(r.cleanup_policies).condition[0].older_than] } == { go = ["go", "us-central1", "tacplus-ci", "GO", "REMOTE_REPOSITORY", 0, true, "DELETE", "ANY", "1209600s"], maven = ["maven", "us-central1", "tacplus-ci", "MAVEN", "REMOTE_REPOSITORY", 0, true, "DELETE", "ANY", "1209600s"] } && google_artifact_registry_repository.package["go"].remote_repository_config[0].common_repository[0].uri == "https://proxy.golang.org" && google_artifact_registry_repository.package["maven"].remote_repository_config[0].maven_repository[0].public_repository == "MAVEN_CENTRAL"
+    error_message = "The Go and Maven caches are not remote repositories go of proxy.golang.org and maven of Maven Central in us-central1, anonymous upstream, their cached versions deleted after 14 days."
+  }
+  assert {
+    condition     = google_service_account.package_reader[0].account_id == "package-reader" && alltrue([for b in google_artifact_registry_repository_iam_binding.package : b.role == "roles/artifactregistry.reader" && b.members == toset(["serviceAccount:package-reader@tacplus-ci.iam.gserviceaccount.com"])]) && length(google_artifact_registry_repository_iam_binding.package) == 2 && google_service_account_iam_binding.package_reader[0].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_binding.package_reader[0].members == toset([for k in ["check-tacplus", "check-tacplus-dev", "merger", "looper-vm-tacplus"] : "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"]) && !contains(google_artifact_registry_repository_iam_binding.ghcr[0].members, "serviceAccount:package-reader@tacplus-ci.iam.gserviceaccount.com")
+    error_message = "The Go and Maven caches are not read by package-reader alone, or its tokens not minted by the VMs' accounts alone."
+  }
+  assert {
+    condition     = { for k, m in google_compute_project_metadata_item.package_caches : m.key => m.value } == { looper-go-proxy = "https://us-central1-go.pkg.dev/tacplus-ci/go", looper-maven-mirror = "https://us-central1-maven.pkg.dev/tacplus-ci/maven" } && google_compute_project_metadata_item.package_reader[0].key == "looper-package-reader" && google_compute_project_metadata_item.package_reader[0].value == "package-reader@tacplus-ci.iam.gserviceaccount.com" && output.package_caches == { go = "https://us-central1-go.pkg.dev/tacplus-ci/go", maven = "https://us-central1-maven.pkg.dev/tacplus-ci/maven", reader = "package-reader@tacplus-ci.iam.gserviceaccount.com" } && alltrue([for t in concat(values(google_compute_instance_template.reserved_vm), values(google_compute_instance_template.looper_vm)) : length([for k in keys(t.metadata) : k if contains(["looper-go-proxy", "looper-maven-mirror", "looper-package-reader"], k)]) == 0])
+    error_message = "The project's looper-go-proxy, looper-maven-mirror or looper-package-reader, or the module's package_caches, is not the caches' URLs and their reader, or a template names one."
   }
   # Its container's settings: the key ring and its app's IDs, as looper-token's role reads them; the merger's gate trusts
   # the checks' login.

@@ -135,6 +135,8 @@ module "dev" {
   ghcr_cache = module.settings.ghcr_cache
   # The crates.io caching proxy (#136): the Rust builds fetch crates through it, off the NAT.
   crates_cache = module.settings.crates_cache
+  # The Go and Maven caches (#134): the Go and Java builds fetch through them, off the NAT.
+  package_caches = module.settings.package_caches
 }
 
 output "project_id" {
@@ -193,4 +195,9 @@ output "ghcr_cache" {
 # The crates.io caching proxy (#136): Cargo's registry URL for it, tacplus-dev/cluster's CI jobs replace crates-io with it.
 output "crates_cache" {
   value = module.dev.crates_cache
+}
+
+# The Go and Maven caches (#134): GOPROXY's and Maven's URLs, tacplus-dev/cluster's CI jobs fetch through them.
+output "package_caches" {
+  value = module.dev.package_caches
 }
