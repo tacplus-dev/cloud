@@ -890,3 +890,16 @@ the looper then marks it `promoted` or `declined` here with the date.
   Moving off jody1-328023 rewritten as history: tacplus.dev is on this repository's zone since 2026-11-07, and Jody
   shut jody1-328023 down on 2026-11-30 (Google deletes it around 2026-12-30; #15). Why: they still read as live steps
   for the hub; #140 fixed only STATE.md.
+- **The check machines' logs readable by the loopers** (looper, #143, 2026-12-01). What: a log view in `tacplus-ci`
+  holding the merger's `looper-vm: kick:` lines and the check machines' `looper-vm:` lines alone (no container output,
+  which may hold a secret), read by the looper VMs' accounts through `roles/logging.viewAccessor` conditioned on that
+  view, as hub-audit's autoscaler view (#85). Why: #143 could not read why check-tacplus did not start: those lines are
+  in tacplus-ci's Cloud Logging alone, and a looper VM's account is refused every view, so each such diagnosis waits on a
+  person.
+- **A stopped check machine brought to its group's template before it starts** (looper, #143, 2026-12-01). What: kick
+  compares the stopped VM's `version.instanceTemplate` (listManagedInstances) with the group's, and when it is older,
+  has the group update it (`applyUpdatesToInstances`, REFRESH) before `startInstances`, or `looper-vm.sh run` on a check
+  machine waits, bounded, for its group to have refreshed it before it reads `looper-image`. Why: a manual standby group
+  updates its running VM alone, so a VM stopped across re-pins boots on its old template's image and cloud-init, and is
+  refreshed only once it runs: its first check may run on the old image. Unverified live how a MIG refreshes a stopped
+  VM (the docs say proactive updates start it, update it and stop it again).
