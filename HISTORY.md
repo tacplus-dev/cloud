@@ -110,3 +110,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-28 looper issue The looper plan identity cannot read Cloud Monitoring: the looper VMs' CPU and memory cannot be reported (#127)
 - 2026-11-29 looper issue gitlab stack: the build CI copy at looper 01a67d3 (the context input, looper/gates), then LOOPER_VM_MR on again (looper#285) (#128)
 - 2026-11-29 looper issue dev: the looper pool scales up in us-central1-a only; a stockout there fails the jobs that overflow to it (spread it across the region, as the build pool) (#129)
+- 2026-11-30 looper issue looper-vm.sh kick: the orchestrator's looper-check needed container has no name and no log, so its normal exit 1 reads as the merger crashing (#132)
