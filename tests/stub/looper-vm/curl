@@ -5,9 +5,11 @@
 # A stub curl for tests/looper_vm_test.sh: the metadata server (STUB_LOOPER_VM/attributes/<key>, and the project's
 # STUB_LOOPER_VM/project-attributes/<key>, a missing one 404 as curl -f fails, 22; the VM's name, STUB_LOOPER_VM/name, else check-tacplus-x1y2; its token vm-token) and Compute
 # Engine's instance groups, which answer only the VM's token: a group's GET (STUB_LOOPER_VM/group-<name>, missing 404)
-# and its POSTs, resize, stopInstances, startInstances and listManagedInstances (STUB_LOOPER_VM/managed), unless
-# STUB_LOOPER_VM/resize-fails exists. Each call is logged to STUB_LOOPER_VM/calls: its method and URL, the bearer token
-# it sent and its data.
+# and its POSTs, resize, stopInstances, startInstances (each an operation still RUNNING, operation-1) and
+# listManagedInstances (STUB_LOOPER_VM/managed, or STUB_LOOPER_VM/managed-started once a VM was started or a group sized
+# to 1 and it exists), unless STUB_LOOPER_VM/resize-fails exists; and the zone's operations' GET (STUB_LOOPER_VM/operation,
+# else DONE with no error). Each call is logged to STUB_LOOPER_VM/calls: its method and URL, the bearer token it sent
+# and its data.
 set -uo pipefail
 url='' auth='' method=GET data=''
 while [ $# -gt 0 ]; do
@@ -31,10 +33,19 @@ case $url in
   https://compute.googleapis.com/compute/v1/projects/*/instanceGroupManagers/*/*)
     [ "$auth" = vm-token ] && [ "$method" = POST ] && [ ! -f "$STUB_LOOPER_VM/resize-fails" ] || exit 22
     case $url in
-      */listManagedInstances) cat "$STUB_LOOPER_VM/managed" ;;
-      */resize\?size=[01] | */stopInstances | */startInstances) printf '{"kind": "compute#operation"}' ;;
+      */listManagedInstances)
+        if [ -f "$STUB_LOOPER_VM/managed-started" ] && grep -qE '/(startInstances|resize\?size=1) ' "$STUB_LOOPER_VM/calls"; then
+          cat "$STUB_LOOPER_VM/managed-started"
+        else
+          cat "$STUB_LOOPER_VM/managed"
+        fi ;;
+      */resize\?size=[01] | */stopInstances | */startInstances)
+        printf '{\n "kind": "compute#operation",\n "name": "operation-1",\n "status": "RUNNING",\n "selfLink": "https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/operations/operation-1"\n}\n' ;;
       *) exit 22 ;;
     esac ;;
+  https://compute.googleapis.com/compute/v1/projects/*/zones/*/operations/*)
+    [ "$auth" = vm-token ] && [ "$method" = GET ] || exit 22
+    cat "$STUB_LOOPER_VM/operation" 2>/dev/null || printf '{\n "kind": "compute#operation",\n "name": "%s",\n "status": "DONE"\n}\n' "${url##*/}" ;;
   https://compute.googleapis.com/compute/v1/projects/*/instanceGroupManagers/*)
     f=$STUB_LOOPER_VM/group-${url##*/}
     [ "$auth" = vm-token ] && [ "$method" = GET ] && [ -f "$f" ] || exit 22

@@ -1246,8 +1246,17 @@ machine, at 1 while it has an image, sized by the plan alone, and the small orch
 (`files/looper-vm.sh kick`, beside the merger's container) it asks `looper-check needed` of each check machine whose
 group runs no VM (in the looper image, as the merger's app: has main's head no verdict of the check, or a pending
 one?, in the container `looper-vm-needed`, its output in Cloud Logging, the merger's being `looper-vm`) and starts it
-(`startInstances`, or `resize` to 1 for its first VM). The drift's pool check does not report a VM
-its group means to keep stopped.
+(`startInstances`, or `resize` to 1 for its first VM). What came of the start is in its next lines (#143): Compute
+accepts the call before it acts, so the kick polls its operation to `DONE` and logs its error (`QUOTA_EXCEEDED`, a
+resume refused: `... could not be started: CODE: message`, tried again at the next kick), then the VM until it runs
+(`... started: <vm> is RUNNING`) or its last attempt failed, each bounded. A check machine that runs a VM is asked too,
+its answer logged as `kick: <group>: running: ...`, so that a check lost on it (`looper-check needed` says so once it
+has been pending `LOOPER_CHECK_LOST` minutes) is seen; it is a person's to act on, never restarted by the kick. A
+re-pin refreshes a running check machine's metadata in place (`minimal_action = "REFRESH"`, a replacement only for what
+metadata cannot carry, its OS image, machine type or disk): the check finishes on its image and the next run pulls the
+new one, its cache disk kept (until #143 each re-pin replaced it, its check lost). A stopped VM keeps its template until
+it is started (a manual standby group updates its running VM alone), then its group refreshes it. The drift's pool
+check does not report a VM its group means to keep stopped.
 
 Each machine's account, its own name, keyless, writes logs and signs with its machine's GitHub App key alone:
 `tacplus-manager`, the identity that merges today, until Jody makes `tacplus-check` and `tacplus-merger` (the hub, for
@@ -1257,7 +1266,8 @@ binding). The build containers on the check machines cannot reach their metadata
 mint the check's status or a merge. The checks share one key, whose login the merger's gate trusts
 (`LOOPER_CHECK_LOGIN`); a merger's own key, once it has one, no job, account or other machine may sign with. A check
 machine's account may also stop its own group's VM, and the merger's start the check machines' (`looperVmResizer`,
-conditioned on the groups' names). A looper VM's report opens a merge request (looper#250), which the merger merges on
+conditioned on the groups' names) and read the zone's operations, what came of a start (`looperVmOperationReader`,
+`compute.zoneOperations.get` alone, #143). A looper VM's report opens a merge request (looper#250), which the merger merges on
 the check's gate (`LOOPER_VM_MR=0` removed 2026-11-29, #128).
 
 ## Certificates
