@@ -88,3 +88,19 @@ resource "google_dns_record_set" "delegation" {
   ttl          = 300
   rrdatas      = each.value
 }
+
+# tac.plus's zone (#145, step 1 of the move to tac.plus; Jody, 2026-12-01), beside tacplus.dev's, which nothing here
+# changes: empty but for the SOA and NS Cloud DNS writes until the hostnames move to it (step 2). Its name servers are
+# what the registrar (GoDaddy) is given.
+resource "google_dns_managed_zone" "tac_plus" {
+  count       = var.tac_plus_zone == null ? 0 : 1
+  project     = google_project.dev.project_id
+  name        = var.tac_plus_zone.zone
+  dns_name    = var.tac_plus_zone.domain
+  description = "${trimsuffix(var.tac_plus_zone.domain, ".")}: written only by tacplus-dev/cloud's pipeline"
+  labels      = { managed-by = "tacplus-dev-cloud" }
+  dnssec_config {
+    state = "on"
+  }
+  depends_on = [terraform_data.iam_ready]
+}
