@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The dev project: the dev cluster, DNS for dev hostnames, the cluster pipeline's identity, the deployments'
-# certificate secrets and challenge zones, the gateway's address and tacplus.dev's zone, the runners' token secrets and
+# certificate secrets and challenge zones, the gateway's address and tacplus.dev's zone (and tac.plus's beside it, #145), the runners' token secrets and
 # the cluster pipeline's cluster-admin in the cluster (#18), and the TCP proxy load balancer on the gateway's address
 # (#21), and the Admiral's workload identity provider (#84), and the quotas its node pools need (#88). Its folder is the folder stack's; its billing account is the bootstrap
 # project's.
@@ -109,6 +109,8 @@ module "dev" {
   }
   dns  = { zone = "dev-tacplus-dev", domain = "dev.tacplus.dev." }
   zone = module.settings.zone
+  # tac.plus's zone beside it (#145): its name servers in apply:dev's outputs, for the registrar.
+  tac_plus_zone = module.settings.tac_plus_zone
   cluster_pipeline = {
     account_id     = "cluster-admin-pipeline"
     gitlab_project = "tacplus-dev/cluster"
@@ -165,6 +167,10 @@ output "gateway_address" {
 
 output "zone" {
   value = module.dev.zone
+}
+
+output "tac_plus_zone" {
+  value = module.dev.tac_plus_zone
 }
 
 output "runner_tokens" {

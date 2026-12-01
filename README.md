@@ -39,7 +39,7 @@ Work arrives as issues; see github.com/tacplus-dev/looper.
     sign-in client),
     the one public IP, the global address `gateway`, its TCP proxy load balancer passing TLS through to the NEGs of the
     gateway's Service (below, The public entry), and `tacplus.dev`'s own zone, which only this pipeline writes (below,
-    The tacplus.dev cutover), and the Admiral's workload identity provider, for its fleet kernel's issuer (below, The
+    The tacplus.dev cutover), and `tac.plus`'s beside it, empty yet (below, The tac.plus zone), and the Admiral's workload identity provider, for its fleet kernel's issuer (below, The
     Admiral's credentials);
   - `prod` is designed but **not built**: see PRODUCTION.md.
 - **The Anthropic organization** (#34): for each deployment that runs llmproxy, its llmproxy's workload identity, the
@@ -1525,6 +1525,31 @@ and after it. Until the registrar names the new zone, that is its NS, and any re
    DNS check reports nothing once every resolver has the new name servers.
 5. **Then the old zone is retired** with the rest of jody1-328023 (`gcloud dns managed-zones delete tacplus-dev
    --project=jody1-328023`, its records deleted first). From then on a record of `tacplus.dev` is a commit here.
+
+## The tac.plus zone
+
+#145; Jody, 2026-12-01: tac.plus is registered, and the platform moves to it from tacplus.dev in three steps ("zone
+first is the right call"): (1) its zone, (2) the hostnames, with a seatrials redeploy (after
+tacplus-dev/fleet-seatrials#99), (3) the SPIFFE trust domain, before production. Only step 1 is built. The GitHub
+organization keeps its name, and tacplus.dev stays registered and served.
+
+**The design.** Beside `tacplus-dev` (above, The tacplus.dev cutover), the dev stack holds the zone `tac-plus` for
+`tac.plus.` (`modules/settings`, `tac_plus_zone`; `modules/projects/dev/dns.tf`), public, DNSSEC on as tacplus.dev's,
+labelled `managed-by=tacplus-dev-cloud` and written only by this pipeline. It holds only what Cloud DNS writes, its SOA
+and NS: no hostname, certificate or delegation is in it until step 2. Nothing of `tacplus-dev` changes, and the drift
+job's DNS check stays on `tacplus-dev` alone (`ci_zone`): until the registrar names it, every NS answer for tac.plus
+would differ.
+
+**The registrar (Jody, only he can).** `apply:dev` prints `tac_plus_zone`: its `name_servers` are the four the registrar
+(GoDaddy, where tac.plus is on `ns13/ns14.domaincontrol.com` today) is given, as custom name servers, exactly as
+printed but without the trailing dot. No DS record yet: the zone signs, but the registry is given its DS only
+once the delegation is in place (PROPOSALS.md, Sign tac.plus and check it). Each name server answers for the zone before the registrar names it:
+```sh
+for ns in $(gcloud dns managed-zones describe tac-plus --project=tacplus-dev --format='value(nameServers)' | tr ';' ' '); do
+  dig +short +norecurse SOA tac.plus @"$ns"
+done
+```
+and, once it does, the registry gives them: `dig +noall +authority +norecurse NS tac.plus @"$(dig +short NS plus. | head -1)"`.
 
 ## The public entry
 

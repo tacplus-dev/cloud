@@ -78,6 +78,15 @@ output "zone" {
   }
 }
 
+output "tac_plus_zone" {
+  description = "tac.plus's zone (#145): its name, its domain, and its name servers, the values the registrar is given; null without tac_plus_zone."
+  value = var.tac_plus_zone == null ? null : {
+    name         = google_dns_managed_zone.tac_plus[0].name
+    domain       = google_dns_managed_zone.tac_plus[0].dns_name
+    name_servers = google_dns_managed_zone.tac_plus[0].name_servers
+  }
+}
+
 output "runner_tokens" {
   description = "The runners' token secrets, by runner (tacplus-dev/cluster's tacplus.token names their versions)."
   value       = { for k, s in local.runner_tokens : k => "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.runner_token[s].secret_id}" }

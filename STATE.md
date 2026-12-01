@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#143).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#145).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -183,6 +183,12 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by th
   compares 8.8.8.8's and 1.1.1.1's answers with the zone. The cutover (TTLs first, the registrar's name servers, both
   zones for 48 h) is in the README; nothing of it is done. IPv4 only (PROPOSALS.md). Tested with the stacks' plan
   tests, plan, source and live fixtures, and a stub gcloud and dig; `ci/dns.sh` also run against the real resolvers.
+- **tac.plus's zone (#145, step 1 of the move to tac.plus):** the dev stack holds the zone `tac-plus` for `tac.plus.`
+  beside `tacplus-dev` (DNSSEC on, written only by this pipeline, `modules/settings` `tac_plus_zone`), empty but for
+  Cloud DNS's SOA and NS; `apply:dev` prints its name servers (`tac_plus_zone`) for GoDaddy (README, The tac.plus zone).
+  Nothing of tacplus.dev's zone changes. Tested with the dev stack's plan tests against mock providers; not applied
+  yet: `apply:dev` on main does it, then Jody gives the registrar the four name servers. Its DS and the DNS check on it
+  wait for that delegation (PROPOSALS.md); the hostnames (step 2) and the trust domain (step 3) are not started.
 - **The recap reads tacplus-dev/build (#12):** the gitlab stack makes `tacplus-looper-bot` a Reporter (20) of
   tacplus-dev/build until 2027-10-01 (Jody's option B: the looper's `GITLAB_TOKEN`, no new secret; Free gitlab.com has no
   project access tokens). The module's `members` take Guest or Reporter only, each with an expiry from the commit; the

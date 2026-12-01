@@ -360,6 +360,17 @@ output "zone" {
   }
 }
 
+# On one line: ci_zone (ci/lib.sh) reads the one zone = "..." line above, the zone the drift job checks.
+output "tac_plus_zone" {
+  description = <<-EOT
+    tac.plus's zone, in the dev project, written only by this pipeline (#145, step 1 of the move to tac.plus; Jody,
+    2026-12-01: "zone first is the right call"), beside tacplus.dev's, which it does not change. It holds only the SOA
+    and NS Cloud DNS writes until the hostnames move to it (step 2, after tacplus-dev/fleet-seatrials#99); its name
+    servers, in apply:dev's outputs, are what the registrar (GoDaddy) is given.
+  EOT
+  value       = { zone = "tac-plus", domain = "tac.plus." }
+}
+
 output "cos_arm64_image" {
   description = <<-EOT
     The looper VMs' and the reserved machines' boot image (#108, #111), the runner pools' until #113: Google's

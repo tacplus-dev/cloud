@@ -96,6 +96,15 @@ variable "zone" {
   }
 }
 
+variable "tac_plus_zone" {
+  description = "tac.plus's zone (#145, step 1 of the move to tac.plus), beside tacplus.dev's (zone), written only by this pipeline: its zone name and its domain (with the trailing dot). It holds only what Cloud DNS writes (SOA, NS) until the hostnames move to it; its name servers are what the registrar is given. Null: none."
+  type = object({
+    zone   = string
+    domain = string
+  })
+  default = null
+}
+
 variable "cluster_pipeline" {
   description = "The cluster pipeline's identity: its service account's ID, the GitLab project it federates (protected main only), the pool and provider names, and the name of its Docker registry (cluster-pipeline.tf), which it alone writes and the nodes read."
   type = object({

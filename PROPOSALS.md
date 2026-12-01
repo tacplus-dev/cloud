@@ -208,6 +208,12 @@ the looper then marks it `promoted` or `declined` here with the date.
   `ds_record`), given by the dev stack as an output, at the registrar: Jody's step, like the name servers. Why: the zone
   signs (DNSSEC on), but the registry has no DS for tacplus.dev (the old zone had none), so resolvers do not validate
   it; adding one during the cutover would break resolution through the old, unsigned zone.
+- **Sign tac.plus and check it** (looper, #145, 2026-12-01). What: once the registrar names tac.plus's zone (README,
+  The tac.plus zone), its DS record (`gcloud dns dns-keys list --zone=tac-plus --project=tacplus-dev`, the key-signing
+  key's `ds_record`), given by the dev stack as an output, at GoDaddy (Jody's step, like the name servers); and the
+  drift job's DNS check (`ci/dns.sh`, `ci_zone`) run on `tac-plus` too, beside `tacplus-dev`. Why: the zone signs, but
+  without a DS resolvers do not validate it, and a DS given while `ns13/ns14.domaincontrol.com` still serve tac.plus
+  would break its resolution; the DNS check on it before then reports its NS on every run.
 - **IPv6 on the address** (looper, #13, 2026-11-04; revised by #21, 2026-11-06). What: a second global address
   `gateway-v6` (`ip_version = "IPV6"`, `prevent_destroy`), admitted by `ci/policy.sh` beside `gateway`, a forwarding rule
   per listener on it to the same TCP proxies (a global external proxy Network Load Balancer takes an IPv6 address), and
