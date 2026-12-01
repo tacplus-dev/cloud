@@ -17,8 +17,10 @@
 # socket, and never idle. A check machine's exit 0 is idle: its group stops it (stopInstances, its disk kept), or it
 # powers off. The merger's machine is the orchestrator (kick): a check machine whose group runs no VM is started when
 # looper-check needed says so (in the looper image, on the host's network, with the cache), its stopped VM started or
-# its group sized to 1; one running, not needed, or unreadable is left; one that stopped soon after its start, still
-# needed, is started again after a backoff. A check machine that fails five times in a row stops. Needs bash and
+# its group sized to 1, and what came of it is said (#143): the operation's error, or the VM's state and its last
+# attempt's errors; a start refused is tried again at the next kick, no backoff. One not needed or unreadable is left;
+# one running is asked too, its answer logged (a lost check is seen), and left; one that stopped soon after its start,
+# still needed, is started again after a backoff. A check machine that fails five times in a row stops. Needs bash and
 # coreutils' timeout.
 #
 #   tests/looper_vm_test.sh
@@ -44,7 +46,7 @@ world() {
 }
 # looper ARG: the script, as the unit runs it; its status in $rc.
 looper() {
-  PATH=$here/tests/stub/looper-vm:$PATH STUB_LOOPER_VM=$stub LOOPER_VM_ROOT=$root LOOPER_VM_SCRIPT=$script LOOPER_VM_POLL=0 LOOPER_VM_KICK=3600 \
+  PATH=$here/tests/stub/looper-vm:$PATH STUB_LOOPER_VM=$stub LOOPER_VM_ROOT=$root LOOPER_VM_SCRIPT=$script LOOPER_VM_POLL=0 LOOPER_VM_KICK=3600 LOOPER_VM_WATCH=0 \
     timeout 60 bash "$script" "$1" >> "$work/out" 2>&1
   rc=$?
 }
@@ -172,14 +174,46 @@ needed_run="docker run --rm --name looper-vm-needed --network host --log-driver=
 merger_world 0 1
 echo 0 > "$stub/needed-exit"
 looper kick
-grep -qF "$needed_run" "$stub/docker" && grep -q ' needed --repo tacplus$' "$stub/docker" && [ "$(grep -c ' needed ' "$stub/docker")" = 1 ] &&
-  ok "a kick asks needed of a check machine at 0, in the looper image with the cache, and not of one running" || fail "the kick's question: $(cat "$stub/docker")"
+grep -qF "$needed_run" "$stub/docker" && grep -q ' needed --repo tacplus$' "$stub/docker" &&
+  ok "a kick asks needed of a check machine at 0, in the looper image with the cache" || fail "the kick's question: $(cat "$stub/docker")"
+# One running is asked too (#143), its answer logged, so that a check lost on it is seen; it is never started again.
+grep -q ' needed --org tacplus-dev --except tacplus$' "$stub/docker" && grep -q 'kick: check-tacplus-dev: running: stub: needed exit 0$' "$work/out" &&
+  ! grep -q "$org_group/" "$stub/calls" && [ ! -f "$root/run/looper-vm/kick-check-tacplus-dev" ] &&
+  ok "a check machine running is asked too, its answer logged, and left" || fail "the running one: $(cat "$stub/docker" "$stub/calls")"
 # Named, its output in Cloud Logging (#132): the machine's events tell the kick's exits from the merger's (looper-vm).
 grep -B1 -F "$needed_run" "$stub/docker" | head -n 1 | grep -qxF "docker rm -f looper-vm-needed" &&
   grep -q 'kick: check-tacplus: stub: needed exit 0$' "$work/out" &&
   ok "the kick's container is looper-vm-needed, any left one removed first, its last line still logged" || fail "the kick's name: $(cat "$stub/docker")"
 grep -qxF "POST https://compute.googleapis.com/compute/v1/$check_group/startInstances Bearer vm-token {\"instances\":[\"https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-x1y2\"]}" "$stub/calls" &&
   ! grep -q resize "$stub/calls" && ok "needed, the check machine's stopped VM is started (its cache disk with it)" || fail "the start: $(cat "$stub/calls")"
+# What came of the start is said (#143): its operation polled to DONE, then the VM's state.
+grep -qxF "GET https://compute.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/operations/operation-1 Bearer vm-token" "$stub/calls" &&
+  grep -q 'kick: check-tacplus: its stopped VM started, but check-tacplus-x1y2 is TERMINATED (NONE) [0-9]*s after$' "$work/out" &&
+  ok "a start's operation is polled to DONE, and a VM not running after it is said" || fail "the start's operation: $(cat "$stub/calls" "$work/out")"
+merger_world 0 1
+echo 0 > "$stub/needed-exit"
+printf '{\n "managedInstances": [\n  {\n   "instance": "https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-x1y2",\n   "instanceStatus": "RUNNING",\n   "currentAction": "NONE"\n  }\n ]\n}\n' > "$stub/managed-started"
+looper kick
+grep -q 'kick: check-tacplus: its stopped VM started: check-tacplus-x1y2 is RUNNING$' "$work/out" && [ -f "$root/run/looper-vm/kick-check-tacplus" ] &&
+  ok "a VM running after its start is said so" || fail "the VM running: $(cat "$work/out")"
+# The operation's error (a quota, a resume refused): said, with its code and message, and tried again at the next kick.
+merger_world 0 1
+echo 0 > "$stub/needed-exit"
+printf '{\n "kind": "compute#operation",\n "status": "DONE",\n "error": {\n  "errors": [\n   {\n    "code": "QUOTA_EXCEEDED",\n    "message": "Quota \047C4A_CPUS\047 exceeded.  Limit: 24.0 in region us-central1."\n   }\n  ]\n },\n "warnings": [\n  {\n   "code": "NO_RESULTS_ON_PAGE",\n   "message": "ignored"\n  }\n ]\n}\n' > "$stub/operation"
+looper kick
+grep -qF "kick: check-tacplus: its stopped VM check-tacplus-x1y2 could not be started: QUOTA_EXCEEDED: Quota 'C4A_CPUS' exceeded.  Limit: 24.0 in region us-central1." "$work/out" &&
+  ! grep -q ignored "$work/out" && [ ! -f "$root/run/looper-vm/kick-check-tacplus" ] &&
+  ok "a start whose operation failed is said, its code and message, and leaves no backoff" || fail "the operation's error: $(cat "$work/out")"
+: > "$stub/calls"
+looper kick
+grep -q startInstances "$stub/calls" && ok "a start refused is tried again at the next kick" || fail "after a refused start: $(cat "$stub/calls")"
+# The VM's last attempt failed (its creation over a quota): said.
+merger_world 0 0
+echo 0 > "$stub/needed-exit"
+printf '{\n "managedInstances": [\n  {\n   "instance": "https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-a1b2",\n   "instanceStatus": "PROVISIONING",\n   "currentAction": "CREATING",\n   "lastAttempt": {\n    "errors": {\n     "errors": [\n      {\n       "code": "QUOTA_EXCEEDED",\n       "message": "Quota \047HYPERDISK_BALANCED_TOTAL_GB\047 exceeded.  Limit: 500.0 in region us-central1."\n      }\n     ]\n    }\n   }\n  }\n ]\n}\n' > "$stub/managed-started"
+looper kick
+grep -qF "kick: check-tacplus: sized to 1, but check-tacplus-a1b2 is PROVISIONING (CREATING): QUOTA_EXCEEDED: Quota 'HYPERDISK_BALANCED_TOTAL_GB' exceeded.  Limit: 500.0 in region us-central1." "$work/out" &&
+  ok "a VM whose last attempt failed is said, its code and message" || fail "the last attempt: $(cat "$work/out")"
 merger_world 0 0
 echo 0 > "$stub/needed-exit"
 looper kick

@@ -32,7 +32,9 @@
 #   looper-vm.sh kick   The orchestrator's pass (the merger's machine): each check machine of looper-checks whose group
 #                       runs no VM is started when its check is needed (`looper-check needed` of its repositories, in
 #                       the looper image, as the merger's app): its stopped VM started, its cache disk with it, or its
-#                       group sized to 1 when it has none. What it cannot read, it says, and starts nothing.
+#                       group sized to 1 when it has none, and what came of it said (#143). One that runs a VM is asked
+#                       too, its answer logged (a check lost on it is seen), and left. What it cannot read, it says, and
+#                       starts nothing.
 #   looper-vm.sh stop   ExecStop: a stop asked of the unit (a spot preemption's shutdown, about 30 s): marks it, so
 #                       that the container's exit is not taken for idle, and gives the container 25 s after its SIGTERM
 #                       to push its checkpoints (TimeoutStopSec=30).
@@ -45,9 +47,10 @@
 #
 # LOOPER_VM_ROOT, empty on the VM, is where tests/looper_vm_test.sh keeps the cache and the run directory instead of
 # /; LOOPER_VM_POLL, 10 on the VM, the seconds between a failed pull and the next (times the try); LOOPER_VM_KICK, 60
-# on the VM, the seconds between the orchestrator's kicks.
+# on the VM, the seconds between the orchestrator's kicks; LOOPER_VM_WATCH, 5 on the VM, the seconds between its looks
+# at what came of a start.
 set -uo pipefail
-root=${LOOPER_VM_ROOT:-} poll=${LOOPER_VM_POLL:-10} kick_every=${LOOPER_VM_KICK:-60}
+root=${LOOPER_VM_ROOT:-} poll=${LOOPER_VM_POLL:-10} kick_every=${LOOPER_VM_KICK:-60} watch_every=${LOOPER_VM_WATCH:-5}
 md=http://metadata.google.internal/computeMetadata/v1
 compute=https://compute.googleapis.com/compute/v1
 cache=$root/var/lib/looper-cache
@@ -280,16 +283,74 @@ exit "$rc"'
 
 # field NAME JSON: a whole-number field of Compute's answer, 0 when it has none.
 field() { local v; v=$(sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([0-9]*\).*/\1/p" <<< "$2" | head -n 1); echo "${v:-0}"; }
+# str NAME JSON: the first string field NAME of Compute's answer, empty when it has none.
+str() { grep -oE "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" <<< "$2" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/'; }
+# errors KEY JSON: the errors under KEY of Compute's answer (an operation's error, a managed instance's lastAttempt),
+# "CODE: message" each, joined by "; "; empty when it has none. An operation's warnings, after its error, are none.
+errors() {
+  local s line code='' out=''
+  s=$(tr -d '\n' <<< "$2")
+  [[ $s == *"\"$1\""* ]] || return 0
+  s=${s#*\"$1\"} s=${s%%\"warnings\"*}
+  while IFS= read -r line; do
+    case $line in
+      code\ *) code=${line#code } ;;
+      message\ *) out+="${out:+; }$code: ${line#message }" ;;
+    esac
+  done < <(grep -oE '"(code|message)"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"' <<< "$s" | sed -E 's/^"(code|message)"[[:space:]]*:[[:space:]]*"(.*)"$/\1 \2/')
+  echo "$out"
+}
+
+# started GROUP OK NO ANSWER: what came of a start of GROUP's check machine (its startInstances or resize, whose
+# ANSWER is its operation), said (#143): Compute accepts the call before it acts, so the operation is polled to DONE
+# and its error said (NO: CODE: message, a quota or a resume refused, and 1: not started); then the group's VM until it
+# runs or its last attempt failed (OK, and how its VM is). Each bounded: a look every LOOPER_VM_WATCH seconds, 24 at
+# the operation and 36 at the VM; what is not done by then is said as it is. Uses kick's token.
+started() {
+  local g=${1##*/} ok=$2 no=$3 op=$4 name err i m vm status action t0=$SECONDS
+  name=$(grep -oE '/operations/[A-Za-z0-9_-]+"' <<< "$op" | head -n 1 | sed 's|^/operations/||; s|"$||')
+  for ((i = 1; ; i++)); do
+    [ "$(str status "$op")" = DONE ] && break
+    if [ "$i" -ge 24 ]; then log "kick: $g: $ok, but its operation ${name:-(unnamed)} is not done $((SECONDS - t0))s after"; return 0; fi
+    sleep "$watch_every"
+    if [ -z "$name" ] || ! op=$(curl -sf --max-time 30 --retry 3 -H "Authorization: Bearer $token" "$compute/${1%/instanceGroupManagers/*}/operations/$name"); then
+      log "kick: $g: $ok, but its operation ${name:-(unnamed)} cannot be read"
+      return 0
+    fi
+  done
+  err=$(errors error "$op")
+  if [ -n "$err" ]; then log "kick: $g: $no: $err"; return 1; fi
+  for ((i = 1; ; i++)); do
+    m=$(curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Length: 0' "$compute/$1/listManagedInstances") || m=''
+    vm=$(str instance "$m") status=$(str instanceStatus "$m") action=$(str currentAction "$m") err=$(errors lastAttempt "$m")
+    vm=${vm##*/}
+    if [ "$status" = RUNNING ] && [ "${action:-NONE}" = NONE ]; then log "kick: $g: $ok: $vm is RUNNING"; return 0; fi
+    if [ -n "$err" ]; then log "kick: $g: $ok, but ${vm:-its VM} is ${status:-not made} (${action:-NONE}): $err"; return 0; fi
+    [ "$i" -lt 36 ] || break
+    sleep "$watch_every"
+  done
+  if [ -n "$vm" ]; then
+    log "kick: $g: $ok, but $vm is ${status:-of no state} (${action:-NONE}) $((SECONDS - t0))s after"
+  else
+    log "kick: $g: $ok, but it has no VM $((SECONDS - t0))s after"
+  fi
+  return 0
+}
 
 # One pass of the orchestrator, on the merger's machine (#111; Jody, 2026-11-25: "If we need a manager then we run a
 # very small orchestrator"): each check machine whose group runs no VM is asked for (looper-check needed) and, when
-# needed, started: its stopped VM (startInstances), which keeps its cache disk, or a first one (resize to 1). Its
-# account's one grant in Compute is that, on the check machines' groups alone. A machine that stopped within its
-# backoff of its start (15 minutes, doubled each time, to 6 hours) with its check still needed ended without a verdict
-# (failed): it is started again only once that backoff has passed since it stopped. Its record, $state/kick-<group>
-# (started, fails, seen at 0), goes when a look finds its check not needed.
+# needed, started: its stopped VM (startInstances), which keeps its cache disk, or a first one (resize to 1), and what
+# came of it said (started). Its account's grants in Compute are that, on the check machines' groups alone, and the
+# zone's operations' get. A machine that stopped within its backoff of its start (15 minutes, doubled each time, to 6
+# hours) with its check still needed ended without a verdict (failed): it is started again only once that backoff has
+# passed since it stopped. A start refused (the call, or its operation's error) is no start: the next kick tries again.
+# Its record, $state/kick-<group> (started, fails, seen at 0), goes when a look finds its check not needed. One whose
+# group runs a VM is asked too (#143), its answer logged as "running": a check lost on it (`looper-check needed` says
+# so once it has been pending too long) is seen, for a person to act on; it is never started again, nor its record
+# touched. A stopped VM keeps the template it was made with (a manual standby group updates its running VM alone): its
+# group refreshes it to the current one once it runs (reserved-vms.tf).
 kick() {
-  local image token group args g stopped vm env=() rc f last fails seen now gap
+  local image token group args g stopped vm env=() rc f last fails seen now gap running op
   image=$(metadata looper-image)
   [[ $image =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]] || return 0
   envs
@@ -306,7 +367,8 @@ kick() {
       log "kick: $group cannot be read: not started"
       continue
     fi
-    [ "$(field targetSize "$g")" = 0 ] || continue
+    running=''
+    [ "$(field targetSize "$g")" = 0 ] || running=': running'
     stopped=$(field targetStoppedSize "$g")
     # Named, its output in Cloud Logging as the merger's (#132): the machine's events tell its exits (1 is "no check is
     # needed") from the merger's container, looper-vm's, and its reasons ("no token of the merger") are kept. The
@@ -318,7 +380,8 @@ kick() {
       -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CHECK_DIR=/var/lib/looper-cache/needed "${env[@]}" \
       "$image" bash -c "$needed_script" needed $args > "$state/needed.log" 2>&1
     rc=$?
-    log "kick: ${group##*/}: $(tail -n 1 "$state/needed.log" | cut -c1-300)"
+    log "kick: ${group##*/}$running: $(tail -n 1 "$state/needed.log" | cut -c1-300)"
+    [ -z "$running" ] || continue
     f=$state/kick-${group##*/}
     [ "$rc" = 1 ] && rm -f "$f"
     [ "$rc" = 0 ] || continue
@@ -337,21 +400,22 @@ kick() {
         fails=0
       fi
     fi
-    echo "$now ${fails:-0} 0" > "$f"
     if [ "$stopped" != 0 ]; then
       vm=$(curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Length: 0' "$compute/$group/listManagedInstances" |
         sed -n 's/.*"instance"[[:space:]]*:[[:space:]]*"\(https:[^"]*\)".*/\1/p' | head -n 1)
-      if [ -n "$vm" ] && curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-        -d "{\"instances\":[\"$vm\"]}" "$compute/$group/startInstances" >/dev/null; then
-        log "kick: ${group##*/}: its stopped VM ${vm##*/} started"
-      else
+      if [ -z "$vm" ] || ! op=$(curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+        -d "{\"instances\":[\"$vm\"]}" "$compute/$group/startInstances"); then
         log "kick: ${group##*/}: its stopped VM could not be started"
+        continue
       fi
-    elif curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Length: 0' "$compute/$group/resize?size=1" >/dev/null; then
-      log "kick: ${group##*/}: sized to 1"
+      started "$group" "its stopped VM started" "its stopped VM ${vm##*/} could not be started" "$op" || continue
+    elif op=$(curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Length: 0' "$compute/$group/resize?size=1"); then
+      started "$group" "sized to 1" "could not be sized to 1" "$op" || continue
     else
       log "kick: ${group##*/}: could not be sized to 1"
+      continue
     fi
+    echo "$now ${fails:-0} 0" > "$f"
   done <<< "$(metadata looper-checks)"
   return 0
 }

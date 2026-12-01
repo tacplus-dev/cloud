@@ -14,7 +14,8 @@
 # check ended idle), its VM has its group stop it (stopInstances): the stopped VM keeps its boot disk, the cache, and
 # costs nothing else. The merger's machine, the one always-on machine (at 1 while it has an image, sized by this plan
 # alone), is the small orchestrator: it asks `looper-check needed` of each check machine whose group runs no VM, and
-# starts it (startInstances, or a first VM, resize to 1). A machine with no image runs nothing.
+# starts it (startInstances, or a first VM, resize to 1), saying what came of it (#143); one running, it asks too, and
+# logs the answer (a lost check is seen). A machine with no image runs nothing.
 #
 # Each runs as its own account, <name>, keyless, which may write logs and sign with its machine's GitHub App key alone
 # (github-apps.tf's local.app_signers): tacplus-manager until tacplus-check and tacplus-merger exist (the hub, for Jody,
@@ -87,6 +88,28 @@ resource "google_project_iam_member" "reserved_vm_kick" {
     description = "The rolling check's instance groups alone (tacplus-dev/cloud #111)"
     expression  = join(" || ", [for k in sort(keys(local.reserved_vm_checks)) : "resource.name == \"${local.reserved_vm_group[k]}\""])
   }
+  depends_on = [google_service_account.reserved_vm]
+}
+
+# What came of a start (#143): Compute answers startInstances and resize with an operation as soon as it accepts the
+# call, and its error (a quota, a resume refused) is in that operation alone, which the kick polls to DONE. A zone's
+# operations' get and nothing else; unconditioned, as an operation's name is known only once the call is made (it
+# reads what an operation did, never a resource).
+resource "google_project_iam_custom_role" "reserved_vm_operations" {
+  count       = length(local.reserved_vm_checks) > 0 && length(local.reserved_vm_merger) > 0 ? 1 : 0
+  project     = google_project.ci.project_id
+  role_id     = "looperVmOperationReader"
+  title       = "Looper VM operation reader"
+  description = "Reads a zone's operations: what came of the merger's machine's start of a check machine (tacplus-dev/cloud #143)."
+  permissions = ["compute.zoneOperations.get"]
+  depends_on  = [terraform_data.iam_ready]
+}
+
+resource "google_project_iam_member" "reserved_vm_operations" {
+  for_each   = length(local.reserved_vm_checks) > 0 ? local.reserved_vm_merger : {}
+  project    = google_project.ci.project_id
+  role       = "projects/${google_project.ci.project_id}/roles/${google_project_iam_custom_role.reserved_vm_operations[0].role_id}"
+  member     = local.reserved_vm_member[each.key]
   depends_on = [google_service_account.reserved_vm]
 }
 
@@ -174,7 +197,12 @@ resource "google_compute_instance_group_manager" "reserved_vm" {
 
 # A check machine: 0..1 running, sized by its VM (stopped, idle) and the merger's machine (started, needed), never by a
 # plan; its stopped VM, a standby the group keeps (manual: only those calls start or stop it), is its cache between
-# checks.
+# checks. A re-pin (a new template, its looper-image or its cloud-init) refreshes its running VM's metadata in place
+# (#143): the check running finishes on its image, and the script reads looper-image again at its next run, which
+# pulls the new one, its cache disk kept; COS runs the cloud-init at every boot, so a refreshed user-data is the next
+# boot's. A change metadata cannot carry (its OS image, machine type or disk) still replaces it. Before #143 each
+# re-pin replaced the VM, a check running on it lost, its next check from a cold cache. A manual standby group updates
+# its running VM alone: a stopped VM keeps its template until it is started, then its group refreshes it.
 resource "google_compute_instance_group_manager" "reserved_vm_check" {
   for_each            = local.reserved_vm_checks
   project             = google_project.ci.project_id
@@ -190,10 +218,11 @@ resource "google_compute_instance_group_manager" "reserved_vm_check" {
     instance_template = google_compute_instance_template.reserved_vm[each.key].self_link_unique
   }
   update_policy {
-    type                  = "PROACTIVE"
-    minimal_action        = "REPLACE"
-    max_surge_fixed       = 0
-    max_unavailable_fixed = 1
+    type                           = "PROACTIVE"
+    minimal_action                 = "REFRESH"
+    most_disruptive_allowed_action = "REPLACE"
+    max_surge_fixed                = 0
+    max_unavailable_fixed          = 1
   }
   lifecycle {
     ignore_changes = [target_size, target_stopped_size]

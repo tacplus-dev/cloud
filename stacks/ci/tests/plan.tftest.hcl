@@ -1064,10 +1064,12 @@ run "reserved_vms" {
     error_message = "A reserved machine's looper-env is not the key ring and its app's IDs (the merger's with the checks' login)."
   }
   # The merger's group is at 1 with an image (0 without), the plan's; a check machine's is 0..1, never the plan's, its
-  # stopped VM a manual standby; each replaces its VM with no surge.
+  # stopped VM a manual standby. The merger's replaces its VM on a new template (its container's image is read at its
+  # start); a check machine's refreshes it in place, replacing it only for what metadata cannot carry (#143: a re-pin
+  # does not kill a running check); both with no surge.
   assert {
-    condition     = { for k, g in google_compute_instance_group_manager.reserved_vm : k => [g.name, g.base_instance_name, g.zone, g.target_size] } == { merger = ["merger", "merger", "us-central1-b", 1] } && { for k, g in google_compute_instance_group_manager.reserved_vm_check : k => [g.name, g.base_instance_name, g.zone, g.target_size, g.target_stopped_size, g.standby_policy[0].mode] } == { check-tacplus = ["check-tacplus", "check-tacplus", "us-central1-b", 0, 0, "MANUAL"], check-tacplus-dev = ["check-tacplus-dev", "check-tacplus-dev", "us-central1-b", 0, 0, "MANUAL"] } && alltrue([for g in concat(values(google_compute_instance_group_manager.reserved_vm), values(google_compute_instance_group_manager.reserved_vm_check)) : g.update_policy[0].minimal_action == "REPLACE" && g.update_policy[0].max_surge_fixed == 0])
-    error_message = "The merger's group is not at 1 with an image, a check machine's not a manual standby group created at 0, or one does not replace its VM with no surge."
+    condition     = { for k, g in google_compute_instance_group_manager.reserved_vm : k => [g.name, g.base_instance_name, g.zone, g.target_size] } == { merger = ["merger", "merger", "us-central1-b", 1] } && { for k, g in google_compute_instance_group_manager.reserved_vm_check : k => [g.name, g.base_instance_name, g.zone, g.target_size, g.target_stopped_size, g.standby_policy[0].mode] } == { check-tacplus = ["check-tacplus", "check-tacplus", "us-central1-b", 0, 0, "MANUAL"], check-tacplus-dev = ["check-tacplus-dev", "check-tacplus-dev", "us-central1-b", 0, 0, "MANUAL"] } && alltrue([for g in values(google_compute_instance_group_manager.reserved_vm) : g.update_policy[0].minimal_action == "REPLACE" && g.update_policy[0].max_surge_fixed == 0]) && alltrue([for g in values(google_compute_instance_group_manager.reserved_vm_check) : g.update_policy[0].type == "PROACTIVE" && g.update_policy[0].minimal_action == "REFRESH" && g.update_policy[0].most_disruptive_allowed_action == "REPLACE" && g.update_policy[0].max_surge_fixed == 0])
+    error_message = "The merger's group is not at 1 with an image, a check machine's not a manual standby group created at 0, the merger's does not replace its VM, a check machine's does not refresh its VM in place (a re-pin would kill a running check, #143), or one surges."
   }
   # Until tacplus-check and tacplus-merger exist, all three sign as tacplus-manager beside the managers' jobs, and no
   # looper VM does (the hub, for Jody, 2026-11-25); the two apps' keys have no signer yet.
@@ -1088,6 +1090,11 @@ run "reserved_vms" {
   assert {
     condition     = { for k, m in google_project_iam_member.reserved_vm_self_stop : k => [m.role, m.member, m.condition[0].expression] } == { for k in ["check-tacplus", "check-tacplus-dev"] : k => ["projects/tacplus-ci/roles/looperVmResizer", "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com", "resource.name == \"projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/${k}\""] } && { for k, m in google_project_iam_member.reserved_vm_kick : k => [m.role, m.member, m.condition[0].expression] } == { merger = ["projects/tacplus-ci/roles/looperVmResizer", "serviceAccount:merger@tacplus-ci.iam.gserviceaccount.com", "resource.name == \"projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/check-tacplus\" || resource.name == \"projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/check-tacplus-dev\""] }
     error_message = "A check machine's account resizes more than its own group, or the merger's more than the check machines' groups."
+  }
+  # The merger's account reads what came of its starts (#143): a zone's operations' get, nothing else, it alone.
+  assert {
+    condition     = length(google_project_iam_custom_role.reserved_vm_operations) == 1 && google_project_iam_custom_role.reserved_vm_operations[0].role_id == "looperVmOperationReader" && google_project_iam_custom_role.reserved_vm_operations[0].permissions == toset(["compute.zoneOperations.get"]) && { for k, m in google_project_iam_member.reserved_vm_operations : k => [m.role, m.member] } == { merger = ["projects/tacplus-ci/roles/looperVmOperationReader", "serviceAccount:merger@tacplus-ci.iam.gserviceaccount.com"] }
+    error_message = "The merger's account does not read the zone's operations alone, or another account does."
   }
   assert {
     condition     = { for k, g in output.reserved_vms : k => [g.group, g.zone] } == { check-tacplus = ["check-tacplus", "us-central1-b"], check-tacplus-dev = ["check-tacplus-dev", "us-central1-b"], merger = ["merger", "us-central1-b"] }
