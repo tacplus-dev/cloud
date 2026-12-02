@@ -8,6 +8,8 @@
 # here differs between projects or holds a secret: the script reads the project and the image from the metadata.
 # The unit: an idle exit (0) is not started again, and its ExecStopPost sizes the group to 0; a failure is, after 30
 # s; a stop (a spot preemption's shutdown) gives the container 25 s after its SIGTERM, inside TimeoutStopSec.
+# The hub's unit (#157) runs the hub on the project machine alone: elsewhere its script exits 0 at once, and the unit
+# stops there.
 write_files:
   - path: /etc/looper-vm/looper-vm.sh
     permissions: "0644"
@@ -31,6 +33,21 @@ write_files:
       Restart=on-failure
       RestartSec=30
       TimeoutStopSec=30
+  - path: /etc/systemd/system/looper-hub.service
+    permissions: "0644"
+    owner: root
+    content: |
+      [Unit]
+      Description=The project's hub, on the project machine alone (tacplus-dev/cloud #157)
+      Requires=docker.service
+      After=docker.service network-online.target
+      Wants=network-online.target
+
+      [Service]
+      ExecStart=/bin/bash /etc/looper-vm/looper-vm.sh hub
+      Restart=on-failure
+      RestartSec=30
 runcmd:
   - systemctl daemon-reload
   - systemctl start --no-block looper-vm.service
+  - systemctl start --no-block looper-hub.service

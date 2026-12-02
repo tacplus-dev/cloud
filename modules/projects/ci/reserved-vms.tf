@@ -22,11 +22,30 @@
 # 2026-11-25: no new App to go live; no looper VM signs with it, variables.tf), then those. A check machine's account
 # may also stop its own group's VM, and the merger's start the check machines' (the resizer role, conditioned on the
 # groups' names). Neither reads the model token or signs with the reports' key.
+#
+# The project machine (#157; tacplus-dev/roadmap decisions/project-looper-2026-12-02.md, points 1, 2 and 6; Jody,
+# 2026-12-02), role project: tac.plus's one always-on machine, which replaces the looper VMs, the merger and the check
+# machines at the cut-over. It runs looper-vm project for the org (tacplus-dev/looper#373: the one long-lived parent,
+# the only committer, straight to main) with the container socket, and the hub beside it (looper-hub.service, a Claude
+# Code session with Remote Control; its sign-in is Jody's, never this pipeline's). On demand, never spot, at 1 while it
+# has an image, as the merger's. Its cache, the parent's state and the hub's, is a disk of its own, <name>-data, apart
+# from the VM (its boot disk is only the OS's): attached as looper-data and mounted at the cache by files/looper-vm.sh,
+# it outlives every replacement of the VM, and its destroy is refused (prevent_destroy). Made while the machine has an
+# image, as its VM is: the quotas hold it only once the looper VMs and the tacplus check machine are gone (modules/
+# settings, ci_cpus and ci_disks). Its account writes logs, reads the model token (looper-vms.tf), may become hub-audit
+# (the audit's reads, read-only, hub-audit.tf), and signs with the merger's key, tacplus-merger: a model-running
+# machine with the bypass of main's ruleset, deliberately (variables.tf, reserved_vms), until a dedicated identity
+# replaces it when the gate returns for the release.
 
 locals {
   reserved_vm_member = { for k, v in var.reserved_vms : k => "serviceAccount:${k}@${google_project.ci.project_id}.iam.gserviceaccount.com" }
   reserved_vm_checks = { for k, v in var.reserved_vms : k => v if v.role == "check" }
   reserved_vm_merger = { for k, v in var.reserved_vms : k => v if v.role == "merger" }
+  # The always-on machines, the plan's alone to size: the merger's and the project machine.
+  reserved_vm_always  = { for k, v in var.reserved_vms : k => v if v.role != "check" }
+  reserved_vm_project = { for k, v in var.reserved_vms : k => v if v.role == "project" }
+  # A project machine's data disk, while it has an image (its VM): a name each.
+  reserved_vm_data = { for k, v in local.reserved_vm_project : k => v if v.image != "" }
   # Each group, by its resource name as IAM's conditions see it, and as the metadata names it to the VMs.
   reserved_vm_group = { for k, v in var.reserved_vms : k => "projects/${google_project.ci.project_id}/zones/${var.zone}/instanceGroupManagers/${k}" }
   # The repositories with a rolling check of their own: an org's check checks every other one.
@@ -37,12 +56,13 @@ locals {
   # The checks' login, whose state of the rolling check alone the merger's gate trusts.
   reserved_vm_check_login = "${coalesce(one(distinct([for k, v in local.reserved_vm_checks : v.key])), "tacplus-check")}[bot]"
   # Each container's settings (looper-env, files/looper-vm.sh): the key ring, and its app (looper-token's role check
-  # signs as tacplus-check once LOOPER_CHECK_APP_ID is set, else as tacplus-manager; the merger as LOOPER_MERGER_KEY).
+  # signs as tacplus-check once LOOPER_CHECK_APP_ID is set, else as tacplus-manager; the merger as LOOPER_MERGER_KEY,
+  # and the project machine as the merger, whose key it signs with: looper-token mint merger, #157).
   reserved_vm_env = { for k, v in var.reserved_vms : k => join("\n", [for n, x in merge(
     { LOOPER_KMS_KEYRING = "projects/${google_project.ci.project_id}/locations/${var.region}/keyRings/${local.apps.key_ring}" },
     v.role == "check" && v.key == "tacplus-manager" ? { LOOPER_MANAGER_APP_ID = v.app_id, LOOPER_MANAGER_INSTALLATION_ID = v.installation_id } : {},
     v.role == "check" && v.key != "tacplus-manager" ? { LOOPER_CHECK_APP_ID = v.app_id, LOOPER_CHECK_INSTALLATION_ID = v.installation_id } : {},
-    v.role == "merger" ? { LOOPER_ORG = v.org, LOOPER_MERGER_KEY = v.key, LOOPER_MERGER_APP_ID = v.app_id, LOOPER_MERGER_INSTALLATION_ID = v.installation_id, LOOPER_CHECK_LOGIN = local.reserved_vm_check_login } : {},
+    contains(["merger", "project"], v.role) ? { LOOPER_ORG = v.org, LOOPER_MERGER_KEY = v.key, LOOPER_MERGER_APP_ID = v.app_id, LOOPER_MERGER_INSTALLATION_ID = v.installation_id, LOOPER_CHECK_LOGIN = v.role == "merger" ? local.reserved_vm_check_login : "" } : {},
   ) : "${n}=${x}" if x != ""]) }
 }
 
@@ -91,6 +111,32 @@ resource "google_project_iam_member" "reserved_vm_kick" {
   depends_on = [google_service_account.reserved_vm]
 }
 
+# The project machine reads what the audit reads (#157): it may become hub-audit, whose roles are read-only (hub-audit.tf,
+# ci/policy.sh), for the hub's report; nothing of its own.
+resource "google_service_account_iam_member" "reserved_vm_audit" {
+  for_each           = local.reserved_vm_project
+  service_account_id = google_service_account.hub_audit.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = local.reserved_vm_member[each.key]
+  depends_on         = [google_service_account.reserved_vm]
+}
+
+# The project machine's data disk (#157): its cache and state, a disk apart from the VM, so that replacing the VM (a
+# re-pin, a host event, a new template) keeps it. Hyperdisk Balanced on C4A, pd-balanced on T2A, as the boot disk.
+resource "google_compute_disk" "reserved_vm_data" {
+  for_each = local.reserved_vm_data
+  project  = google_project.ci.project_id
+  name     = "${each.key}-data"
+  zone     = var.zone
+  type     = startswith(each.value.machine_type, "c4a-") ? "hyperdisk-balanced" : "pd-balanced"
+  size     = each.value.data_gb
+  labels   = { managed-by = "tacplus-dev-cloud", reserved-vm = each.key }
+  lifecycle {
+    prevent_destroy = true
+  }
+  depends_on = [terraform_data.iam_ready]
+}
+
 # What came of a start (#143): Compute answers startInstances and resize with an operation as soon as it accepts the
 # call, and its error (a quota, a resume refused) is in that operation alone, which the kick polls to DONE. A zone's
 # operations' get and nothing else; unconditioned, as an operation's name is known only once the call is made (it
@@ -130,6 +176,18 @@ resource "google_compute_instance_template" "reserved_vm" {
     disk_type    = startswith(each.value.machine_type, "c4a-") ? "hyperdisk-balanced" : "pd-balanced"
     boot         = true
     auto_delete  = true
+  }
+
+  # A project machine's data disk (#157), by its own name, never deleted with the VM: files/looper-vm.sh mounts the
+  # device looper-data at the cache.
+  dynamic "disk" {
+    for_each = contains(keys(local.reserved_vm_data), each.key) ? [google_compute_disk.reserved_vm_data[each.key].name] : []
+    content {
+      source      = disk.value
+      device_name = "looper-data"
+      boot        = false
+      auto_delete = false
+    }
   }
 
   network_interface {
@@ -174,10 +232,11 @@ resource "google_compute_instance_template" "reserved_vm" {
   depends_on = [google_artifact_registry_repository_iam_binding.ghcr]
 }
 
-# The merger's machine: one VM while it has an image, none before; the plan alone sizes it (no kicker, no idle exit),
-# so drift is a change.
+# The merger's machine and the project machine (#157): one VM while it has an image, none before; the plan alone sizes
+# it (no kicker, no idle exit), so drift is a change. The project machine's replacement deletes its VM before it makes
+# the next (no surge), which then attaches the same data disk.
 resource "google_compute_instance_group_manager" "reserved_vm" {
-  for_each           = local.reserved_vm_merger
+  for_each           = local.reserved_vm_always
   project            = google_project.ci.project_id
   name               = each.key
   zone               = var.zone

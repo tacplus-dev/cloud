@@ -107,8 +107,8 @@ for a in module.ci.google_compute_instance_template.other 'module.ci.google_comp
   'module.ci.google_compute_region_instance_group_manager.reserved_vm["merger"]'; do
   refuses "a plan with a VM not admitted, $a (#11)" "$a is a VM outside GKE" plan "$fx/plans/vm-template.json"
 done
-passes "a plan with the looper VMs and reserved machines on COS, and the runners' VMs deleted (#11)" plan "$fx/plans/vm-admitted.json"
-for k in merger family unknown nodisk; do
+passes "a plan with the looper VMs and reserved machines on COS (the project machine's data disk's image unknown, #157), and the runners' VMs deleted (#11)" plan "$fx/plans/vm-admitted.json"
+for k in merger family unknown nodisk bootsecond; do
   refuses "a plan with an admitted VM not on pinned COS, $k (#11)" "[\"$k\"] does not boot Container-Optimized OS" plan "$fx/plans/vm-not-cos.json"
 done
 refuses "a plan with ingress from 0.0.0.0/0" "from the internet" plan "$fx/plans/ingress-world.json"

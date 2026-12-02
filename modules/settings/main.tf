@@ -437,6 +437,21 @@ output "reserved_vms" {
   }
 }
 
+# project (#157; tacplus-dev/roadmap decisions/project-looper-2026-12-02.md, Jody 2026-12-02): tac.plus's one machine,
+# the project looper and the hub, which replaces the looper VMs, the merger and both check machines. c4a-standard-16,
+# on demand, a 30 GB boot disk and a 300 GB persistent data disk (data_gb, its cache and state), signing as
+# tacplus-merger ("Reuse for now"), right-sized from measured use afterwards. Its image stays empty, and so no VM and no
+# data disk, until the cut-over: the quotas hold its 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper
+# VMs (16 and 400) and check-tacplus (8 and 100) are gone (ci_cpus, ci_disks; no quota is raised, Jody, 2026-11-30). The
+# cut-over is one change, on the hub's word: its image set, looper_vms emptied, and merger, check-tacplus and
+# check-tacplus-dev removed (the kick, the merger's, goes with it).
+output "project_vm" {
+  description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
+  value = {
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger" }
+  }
+}
+
 output "ci_cpus" {
   description = <<-EOT
     tacplus-ci's CPUs (#55): quota, its CPUS_ALL_REGIONS (the project's limit, 32, as Google set it); c4a_quota, the
@@ -447,7 +462,8 @@ output "ci_cpus" {
     the reserved machines (#111) with an image: check-tacplus's 8 more (24 of 24 C4A), the org's check's 4 and the
     merger's 1 on T2A (5 of 24): 29 of 32 in all. No quota is raised for them (Jody, 2026-11-25: "why do we need a CPU
     quota request??"): the limits are met by sizing (check-tacplus is 8 CPUs until a measurement of the full gates on
-    it says it needs more).
+    it says it needs more). The project machine (#157), with an image from the cut-over, which removes all of those:
+    16 of 24 C4A, 16 of 32 in all.
   EOT
   value = {
     quota     = 32
@@ -464,7 +480,9 @@ output "ci_disks" {
     T2A VM's pd-balanced boot disk does. The ci stack's test refuses VMs whose disks need more GB than either: a VM over
     it fails QUOTA_EXCEEDED and never comes. Today: the looper VMs 200 + 200 = 400 of 500 Hyperdisk Balanced; the
     reserved machines (#111) with an image, check-tacplus's 100 more (500 of 500), the org's check's 100 and the
-    merger's 30 of pd-balanced (130 of 500). A stopped check machine keeps its disk, so each counts all the time.
+    merger's 30 of pd-balanced (130 of 500). A stopped check machine keeps its disk, so each counts all the time. The
+    project machine (#157), with an image from the cut-over, which removes all of those: its 30 GB boot disk and its
+    300 GB data disk, 330 of 500 Hyperdisk Balanced.
   EOT
   value = {
     hyperdisk_balanced_quota_gb = 500
