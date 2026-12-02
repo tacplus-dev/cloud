@@ -111,3 +111,8 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-29 looper issue gitlab stack: the build CI copy at looper 01a67d3 (the context input, looper/gates), then LOOPER_VM_MR on again (looper#285) (#128)
 - 2026-11-29 looper issue dev: the looper pool scales up in us-central1-a only; a stockout there fails the jobs that overflow to it (spread it across the region, as the build pool) (#129)
 - 2026-11-30 looper issue looper-vm.sh kick: the orchestrator's looper-check needed container has no name and no log, so its normal exit 1 reads as the merger crashing (#132)
+- 2026-12-01 looper issue The merger's machine on a looper image with looper#314: a conflicting merge request no longer stops its pass (#139)
+- 2026-12-01 looper issue STATE.md: Blocked on names closed #15 (the move off jody1-328023, done: the project is shut down): the line is stale (#140)
+- 2026-12-01 looper issue check-tacplus does not start while its check is needed (tacplus main unchecked since 2026-11-29), and a re-pin replaces a running check machine (#143)
+- 2026-12-01 looper issue A Cloud DNS zone for tac.plus, beside tacplus.dev's (step 1 of the move to tac.plus) (#145)
+- 2026-12-02 looper issue Tag releases (<repo>/vX.Y.Z) publish to a tacplus-ci Artifact Registry through a provider for build's protected tags (tacplus#223) (#148)
