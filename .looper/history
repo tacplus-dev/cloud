@@ -1,0 +1,1 @@
+- 2026-12-02 looper issue gitlab stack: build's CI copy at looper 3056112, whose image skips retired release lines (looper#363, #293) (#151)
