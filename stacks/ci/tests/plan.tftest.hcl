@@ -73,10 +73,10 @@ run "stack" {
     error_message = "The stack does not give the audit's account hub-audit."
   }
   # The release registry (#115): tacplus-dev/build's BUILD_REGISTRY for a release, the publish account and provider it
-  # federates as, and its one reader, seatrials' deploy identity in the dev project.
+  # federates as, the tags' provider (#148), and its one reader, seatrials' deploy identity in the dev project.
   assert {
-    condition     = output.releases.registry == "us-central1-docker.pkg.dev/tacplus-ci/releases" && output.releases.service_account == "release-publish@tacplus-ci.iam.gserviceaccount.com" && output.releases.wif_provider == "projects/333/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-release" && output.releases.readers == tolist(["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"])
-    error_message = "The stack does not give the release registry us-central1-docker.pkg.dev/tacplus-ci/releases, its publish account and provider, and seatrials-deploy@tacplus-dev as its one reader."
+    condition     = output.releases.registry == "us-central1-docker.pkg.dev/tacplus-ci/releases" && output.releases.service_account == "release-publish@tacplus-ci.iam.gserviceaccount.com" && output.releases.wif_provider == "projects/333/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-release" && output.releases.tags_wif_provider == "projects/333/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-tags" && output.releases.readers == tolist(["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"])
+    error_message = "The stack does not give the release registry us-central1-docker.pkg.dev/tacplus-ci/releases, its publish account, its main's and its tags' providers, and seatrials-deploy@tacplus-dev as its one reader."
   }
   # The Admiral's Config (#84): the dev project's provider for its fleet kernel and its audience, its account, its
   # App's key and IDs, and its secret, none of them secret.
@@ -152,6 +152,10 @@ run "stack" {
   override_resource {
     target = module.ci.google_iam_workload_identity_pool_provider.release
     values = { name = "projects/333/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-release" }
+  }
+  override_resource {
+    target = module.ci.google_iam_workload_identity_pool_provider.release_tags
+    values = { name = "projects/333/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-tags" }
   }
 }
 
@@ -240,7 +244,7 @@ run "ci" {
     }
     # As GCP_KMS_KEY_IMPORTERS gives it: an account of the host's directory, which no file here names.
     kms_key_importers = ["user:jody@example.com"]
-    releases          = { repository = "releases", location = "us-central1", account_id = "release-publish", gitlab_project = "tacplus-dev/build", environment = "registry", wif_provider = "tacplus-dev-build-release", readers = ["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"] }
+    releases          = { repository = "releases", location = "us-central1", account_id = "release-publish", gitlab_project = "tacplus-dev/build", environment = "registry", wif_provider = "tacplus-dev-build-release", tags_wif_provider = "tacplus-dev-build-tags", readers = ["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"] }
   }
   override_resource {
     target = google_service_account.release_publish
@@ -431,6 +435,13 @@ run "ci" {
     condition     = google_iam_workload_identity_pool_provider.release[0].workload_identity_pool_id == "gitlab-com" && google_iam_workload_identity_pool_provider.release[0].workload_identity_pool_provider_id == "tacplus-dev-build-release" && google_iam_workload_identity_pool_provider.release[0].attribute_condition == "assertion.project_path == 'tacplus-dev/build' && assertion.ref_type == 'branch' && assertion.ref == 'main' && assertion.ref_protected == 'true'" && google_iam_workload_identity_pool_provider.release[0].attribute_mapping["attribute.project_environment"] == "assertion.project_path + ':' + (has(assertion.environment) ? assertion.environment : '')" && google_iam_workload_identity_pool_provider.release[0].oidc[0].issuer_uri == "https://gitlab.com"
     error_message = "The release provider does not admit tacplus-dev/build's protected main alone, or does not map its project and environment."
   }
+  # Its tags (#148): a provider of their own, which admits tacplus-dev/build's protected tags (*/v*), in its protected
+  # environment registry alone (the publish job's: a tag's gates job exchanges nothing), mapped as main's provider, so
+  # that the one binding below admits both and nothing else.
+  assert {
+    condition     = google_iam_workload_identity_pool_provider.release_tags[0].workload_identity_pool_id == "gitlab-com" && google_iam_workload_identity_pool_provider.release_tags[0].workload_identity_pool_provider_id == "tacplus-dev-build-tags" && google_iam_workload_identity_pool_provider.release_tags[0].attribute_condition == "assertion.project_path == 'tacplus-dev/build' && assertion.ref_type == 'tag' && assertion.ref_protected == 'true' && assertion.environment == 'registry' && assertion.environment_protected == 'true'" && google_iam_workload_identity_pool_provider.release_tags[0].attribute_mapping == google_iam_workload_identity_pool_provider.release[0].attribute_mapping && google_iam_workload_identity_pool_provider.release_tags[0].oidc[0].issuer_uri == "https://gitlab.com"
+    error_message = "The tags' provider does not admit tacplus-dev/build's protected tags in its protected environment registry alone, or does not map them as main's provider."
+  }
   assert {
     condition     = google_service_account_iam_binding.release_publish[0].role == "roles/iam.workloadIdentityUser" && google_service_account_iam_binding.release_publish[0].members == toset(["principalSet://iam.googleapis.com/projects/333/locations/global/workloadIdentityPools/gitlab-com/attribute.project_environment/tacplus-dev/build:registry"]) && google_service_account_iam_binding.release_publish[0].service_account_id == google_service_account.release_publish[0].name
     error_message = "Something other than tacplus-dev/build's jobs in its environment registry may become release-publish."
@@ -529,7 +540,7 @@ run "release_reader_not_service_account_refused" {
     build_cache     = { name = "build-cache", days = 30, gitlab_project = "tacplus-dev/build", account_id = "build-cache", wif_pool = "gitlab-com", wif_provider = "tacplus-dev-build" }
     hub_audit       = { account_id = "hub-audit", projects = ["tacplus-ci", "tacplus-dev"], roles = ["roles/compute.viewer", "roles/container.viewer", "roles/monitoring.viewer", "roles/serviceusage.serviceUsageConsumer", "roles/secretmanager.viewer", "roles/cloudquotas.viewer"], pool = "projects/111/locations/global/workloadIdentityPools/gitlab-com", gitlab_project = "tacplus-dev/cloud" }
     github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-reader = { import = false, namespace = true, environments = [] }, tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] } } }
-    releases        = { repository = "releases", location = "us-central1", account_id = "release-publish", gitlab_project = "tacplus-dev/build", environment = "registry", wif_provider = "tacplus-dev-build-release", readers = ["user:someone@example.com"] }
+    releases        = { repository = "releases", location = "us-central1", account_id = "release-publish", gitlab_project = "tacplus-dev/build", environment = "registry", wif_provider = "tacplus-dev-build-release", tags_wif_provider = "tacplus-dev-build-tags", readers = ["user:someone@example.com"] }
   }
   expect_failures = [var.releases]
 }
@@ -552,7 +563,7 @@ run "release_location_outside_region_refused" {
     build_cache     = { name = "build-cache", days = 30, gitlab_project = "tacplus-dev/build", account_id = "build-cache", wif_pool = "gitlab-com", wif_provider = "tacplus-dev-build" }
     hub_audit       = { account_id = "hub-audit", projects = ["tacplus-ci", "tacplus-dev"], roles = ["roles/compute.viewer", "roles/container.viewer", "roles/monitoring.viewer", "roles/serviceusage.serviceUsageConsumer", "roles/secretmanager.viewer", "roles/cloudquotas.viewer"], pool = "projects/111/locations/global/workloadIdentityPools/gitlab-com", gitlab_project = "tacplus-dev/cloud" }
     github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-reader = { import = false, namespace = true, environments = [] }, tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] } } }
-    releases        = { repository = "releases", location = "us", account_id = "release-publish", gitlab_project = "tacplus-dev/build", environment = "registry", wif_provider = "tacplus-dev-build-release", readers = ["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"] }
+    releases        = { repository = "releases", location = "us", account_id = "release-publish", gitlab_project = "tacplus-dev/build", environment = "registry", wif_provider = "tacplus-dev-build-release", tags_wif_provider = "tacplus-dev-build-tags", readers = ["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"] }
   }
   expect_failures = [var.releases]
 }

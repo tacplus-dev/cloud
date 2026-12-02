@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The release registry (#115; tacplus-dev/looper#252, tacplus-dev/fleet-seatrials#82): the images a release build
-# publishes by digest, <repo>:<branch>-<commit, 12 hex>, in tacplus-dev rather than jody1-328023, which #15 empties.
-# No cleanup policy: a deployment pins a release by digest, and nothing it pins is deleted. One writer, the publish
-# identity, which only tacplus-dev/build's jobs on its protected main, in its environment registry (its publish jobs),
-# become: not the build cache's provider, which admits every job of build on any ref. Its readers are the deployments'
+# publishes by digest, <repo>:<branch>-<commit, 12 hex>, and its tag releases' (#148, tacplus-dev/tacplus#223),
+# <repo>:X.Y.Z, in tacplus-dev rather than jody1-328023, which #15 empties. No cleanup policy: a deployment pins a
+# release by digest, and nothing it pins is deleted. One writer, the publish identity, which only tacplus-dev/build's
+# jobs on its protected main or its protected tags, in its environment registry (its publish jobs), become: not the
+# build cache's provider, which admits every job of build on any ref. Its readers are the deployments'
 # accounts that copy a release by digest into their own registry (the same manifest, nothing rebuilt), so that no
 # cluster pulls across projects; nobody else reads it. Both roles are authoritative, and ci/policy.sh refuses any
 # other on it.
@@ -46,6 +47,23 @@ resource "google_iam_workload_identity_pool_provider" "release" {
     "attribute.project_environment" = "assertion.project_path + ':' + (has(assertion.environment) ? assertion.environment : '')"
   }
   attribute_condition = "assertion.project_path == '${var.releases.gitlab_project}' && assertion.ref_type == 'branch' && assertion.ref == 'main' && assertion.ref_protected == 'true'"
+  oidc {
+    issuer_uri = "https://gitlab.com"
+  }
+}
+
+# Its tags (#148): a provider of their own, so that each condition reads alone and either goes without the other. A
+# protected tag (build protects */v*, the looper's <repo>/vX.Y.Z) in the protected environment alone: a tag pipeline's
+# other jobs (its gates, which run a repository's own code) exchange nothing, as on main the binding below sees to. Mapped
+# as main's provider: the binding below, the pool's, admits both, and their conditions keep out everything else.
+resource "google_iam_workload_identity_pool_provider" "release_tags" {
+  count                              = var.releases == null ? 0 : 1
+  project                            = google_project.ci.project_id
+  workload_identity_pool_id          = google_iam_workload_identity_pool.gitlab.workload_identity_pool_id
+  workload_identity_pool_provider_id = var.releases.tags_wif_provider
+  display_name                       = "${var.releases.gitlab_project} tag releases"
+  attribute_mapping                  = google_iam_workload_identity_pool_provider.release[0].attribute_mapping
+  attribute_condition                = "assertion.project_path == '${var.releases.gitlab_project}' && assertion.ref_type == 'tag' && assertion.ref_protected == 'true' && assertion.environment == '${var.releases.environment}' && assertion.environment_protected == 'true'"
   oidc {
     issuer_uri = "https://gitlab.com"
   }

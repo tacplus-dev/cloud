@@ -20,7 +20,8 @@
 # build-light runner, the same but tags arm64 and build-light, and its token's version in gitlab-runner-build-light
 # (#100), the manager runner, the same but tags arm64 and manager, and its token's version in gitlab-runner-manager
 # (#106), the nightly runner, the same but tags arm64 and build-nightly, and its token's version in
-# gitlab-runner-nightly (#116), and tacplus-dev/build's job token allowlist entry for tacplus-dev/fleet-seatrials (#117),
+# gitlab-runner-nightly (#116), tacplus-dev/build's job token allowlist entry for tacplus-dev/fleet-seatrials (#117),
+# and its variables for a tag's release (#148: the release registry, the tags' provider by tacplus-ci's number, release-publish),
 # and no tacplus-ci pool's runner (#113); it replaces, changes or deletes nothing else; the old form of the protection is
 # refused, as gitlab.com refused it. The fixture is built from the GitLab and Google APIs' documented answers, not recorded: the looper's token cannot
 # read tacplus-dev/cloud's settings. Needs bin/ (ci/tools.sh), go, jq, and the registry for the google provider (as ci/checks.sh's init).
@@ -107,9 +108,21 @@ if plan; then
   variable=$(change 'module.gitlab.gitlab_project_variable.build["BUILD_GATES_REQUESTS_tacplus"]')
   jq -e '.actions == ["create"] and .after.project == "4003" and .after.key == "BUILD_GATES_REQUESTS_tacplus" and
     .after.value == "3 10Gi 3500m 12Gi" and (.after.protected | not) and (.after.masked | not) and .after.raw and .after.environment_scope == "*"' <<< "$variable" > /dev/null &&
-    [ "$(jq -c '[.resource_changes[] | select(.type == "gitlab_project_variable" and .change.after.project == "4003") | .change.after.key]' "$work/plan.json")" = '["BUILD_GATES_REQUESTS_tacplus"]' ] &&
+    [ "$(jq -c '[.resource_changes[] | select(.type == "gitlab_project_variable" and .change.after.project == "4003") | .change.after.key] | sort' "$work/plan.json")" = '["BUILD_GATES_REQUESTS_tacplus","BUILD_REGISTRY","GCP_PUBLISH_SA","GCP_WIF_PROVIDER"]' ] &&
     ok "tacplus-dev/build's BUILD_GATES_REQUESTS_tacplus: tacplus's gates job requests 3 CPU 10Gi, limits 3500m 12Gi, no other repository's (#82, #83, #87)" ||
     fail "BUILD_GATES_REQUESTS_tacplus: $variable"
+  # Where a tag's release (<repo>/vX.Y.Z) publishes (#148, tacplus-dev/tacplus#223): the release registry in tacplus-ci,
+  # as release-publish, through the tags' provider (its project number tacplus-ci's, read), created (tacplus-dev/build
+  # set none of them, #15) and none secret. A branch release's are its own names, in the build file.
+  for v in "BUILD_REGISTRY|us-central1-docker.pkg.dev/tacplus-ci/releases" \
+    "GCP_WIF_PROVIDER|projects/210987654321/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-tags" \
+    "GCP_PUBLISH_SA|release-publish@tacplus-ci.iam.gserviceaccount.com"; do
+    IFS='|' read -r key value <<< "$v"
+    variable=$(change "module.gitlab.gitlab_project_variable.build[\"$key\"]")
+    jq -e --arg key "$key" --arg value "$value" '.actions == ["create"] and .after.project == "4003" and .after.key == $key and
+      .after.value == $value and (.after.protected | not) and (.after.masked | not) and .after.raw and .after.environment_scope == "*"' <<< "$variable" > /dev/null &&
+      ok "tacplus-dev/build's $key for a tag's release: $value (#148)" || fail "tacplus-dev/build's $key: $variable"
+  done
   schedule=$(change 'module.gitlab.gitlab_pipeline_schedule.build["nightly"]')
   jq -e '.actions == ["create"] and .after.project == "4003" and .after.ref == "refs/heads/main" and .after.active and
     .after.description == "nightly" and .after.cron == "0 3 * * *" and .after.cron_timezone == "UTC" and
