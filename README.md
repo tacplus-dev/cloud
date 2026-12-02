@@ -1293,8 +1293,12 @@ one?, in the container `looper-vm-needed`, its output in Cloud Logging, the merg
 accepts the call before it acts, so the kick polls its operation to `DONE` and logs its error (`QUOTA_EXCEEDED`, a
 resume refused: `... could not be started: CODE: message`, tried again at the next kick), then the VM until it runs
 (`... started: <vm> is RUNNING`) or its last attempt failed, each bounded. A check machine that runs a VM is asked too,
-its answer logged as `kick: <group>: running: ...`, so that a check lost on it (`looper-check needed` says so once it
-has been pending `LOOPER_CHECK_LOST` minutes) is seen; it is a person's to act on, never restarted by the kick. A
+its answer logged as `kick: <group>: running: ...`, and left while it checks. When that answer says it checks nothing
+(#153: the check is down, none started in one gate's age; lost, pending over two gates' age; or none started in
+`LOOPER_VM_STALL`, 10 minutes, of main's wait, past its boot and pull), the kick restarts its VM: `stopInstances`, polled
+to `DONE`, then `startInstances`, its cache disk kept (`kick: <group>: running, but it checks nothing (<needed's line>):
+restarted`, then what came of it), at most once in `LOOPER_VM_STALL` of its last start or restart, so that a slow boot
+is no restart loop. A
 re-pin refreshes a running check machine's metadata in place (`minimal_action = "REFRESH"`, a replacement only for what
 metadata cannot carry, its OS image, machine type or disk): the check finishes on its image and the next run pulls the
 new one, its cache disk kept (until #143 each re-pin replaced it, its check lost). A stopped VM keeps its template until
