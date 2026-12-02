@@ -925,3 +925,11 @@ the looper then marks it `promoted` or `declined` here with the date.
   updates its running VM alone, so a VM stopped across re-pins boots on its old template's image and cloud-init, and is
   refreshed only once it runs: its first check may run on the old image. Unverified live how a MIG refreshes a stopped
   VM (the docs say proactive updates start it, update it and stop it again).
+- **Tag releases into `releases` through a tags provider** (looper, #148, 2026-12-02; its parent tacplus-dev/tacplus#223's
+  approval does not carry over). What: a second provider in tacplus-ci's pool `gitlab-com` for tacplus-dev/build's
+  protected tags (`*/v*`) in its protected environment `registry`, mapping `attribute.project_environment` as
+  `tacplus-dev-build-release` does, so `release-publish`'s binding already admits it; tag releases publish
+  `<repo>:X.Y.Z` to `releases` beside `<repo>:<branch>-<commit>`; build's `BUILD_REGISTRY`, `GCP_WIF_PROVIDER` and
+  `GCP_PUBLISH_SA` set by the gitlab stack (the branch release reads its own `*_RELEASE_*` names). Alternatives: a
+  separate tags registry, or widening the existing provider. Why: jody1-328023 is gone (#15) and `looper-build` has no
+  default registry, so every tag release is refused; this is tacplus-dev/looper#265's cloud half for tags.
