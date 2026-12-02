@@ -1321,6 +1321,30 @@ conditioned on the groups' names) and read the zone's operations, what came of a
 `compute.zoneOperations.get` alone, #143). A looper VM's report opens a merge request (looper#250), which the merger merges on
 the check's gate (`LOOPER_VM_MR=0` removed 2026-11-29, #128).
 
+### The project machine
+
+#157; `decisions/project-looper-2026-12-02.md` (tacplus-dev/roadmap, Jody 2026-12-02). `project`, a reserved machine of
+role `project`: tac.plus's one machine, which replaces the looper VMs, the merger and both check machines. A
+c4a-standard-16, on demand, always on (its group at 1 while it has an image), outbound only and with no SSH as every
+machine here, on the same OS and cloud-init. It runs `looper-vm project --org tacplus-dev` (tacplus-dev/looper#373: the
+org's one long-lived parent and its only committer, straight to main) with the container socket, and, as the unit
+`looper-hub.service`, `looper-vm hub` beside it: the hub, a Claude Code session with Remote Control, whose sign-in is
+Jody's and is never stored by this pipeline. Its cache, the parent's state and the hub's, is a 300 GB disk of its own,
+`project-data` (`google_compute_disk`, its destroy refused), attached as `looper-data` and mounted at the cache by
+`files/looper-vm.sh`, formatted only when it holds no filesystem: replacing the VM keeps it. Its 30 GB boot disk is
+only the OS's. Its account writes logs, reads the model token, may become `hub-audit` (the audit's reads, read-only),
+and signs with `tacplus-merger`, the merger's key, beside the merger's machine: a machine that runs model-written code
+holding the bypass of every main's ruleset, deliberately (Jody, 2026-12-02: "Yes. Reuse for now"), the merger key's
+one-machine rule relaxed for the project machine alone, until a dedicated identity replaces it when the gate returns for
+the release. Its container is given the merger's settings (`LOOPER_MERGER_*`, `LOOPER_ORG`), so `looper-token mint
+merger` signs as it.
+
+Its image stays empty, and so it has no VM and no data disk, until the cut-over: tacplus-ci's quotas (no raise, Jody,
+2026-11-30) hold its 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400) and
+`check-tacplus` (8 and 100) are gone. The cut-over is one change of `modules/settings`, on the hub's word: the project
+machine's image set (its own output, `project_vm`, which the ci stack adds to `reserved_vms`), `looper_vms` emptied, and `merger`, `check-tacplus` and `check-tacplus-dev` removed (the kick is the
+merger's, and goes with it). The settings' test checks that the project machine alone fits the quotas.
+
 ## Certificates
 
 `decisions/certificates-by-pipeline-2026-11-03.md`, #6: a deployment's pipeline owns its TLS certificate. Each run checks

@@ -9,7 +9,9 @@
 # (the repositories with a VM of their own, NAME,...), looper-image (the looper-vm image, by digest; empty, nothing
 # runs) and looper-group (the VM's own instance group, by resource name); and for a reserved machine (#111,
 # reserved-vms.tf) looper-role: check, the rolling check of main (looper-vm check), or merger, the merger (looper-vm
-# merger), which runs no project code and so gets no container socket; looper-env, the settings its container is given
+# merger), which runs no project code and so gets no container socket, or project, the project's looper (looper-vm
+# project, #157: the org's one long-lived parent and its sole committer, tacplus-dev/looper#373) and the hub beside it,
+# whose cache is the machine's persistent data disk (looper-data); looper-env, the settings its container is given
 # (NAME=VALUE a line, LOOPER_* alone: its GitHub App's IDs, the check's login), and for the merger looper-checks, the
 # check machines it starts (GROUP --repo NAME, or GROUP --org ORG [--except NAME,...], a line); and looper-ghcr-mirror
 # (#134), the pull-through cache of ghcr.io (<region>-docker.pkg.dev/<project>/<repository>), where looper-image is
@@ -32,6 +34,10 @@
 #                       a check machine's too (every check ended idle: Jody, 2026-11-25, builders run only while used);
 #                       the merger's 0 is a failure, started again: it is the one always-on machine. The merger's
 #                       machine is the check machines' orchestrator too: every LOOPER_VM_KICK seconds, a kick.
+#   looper-vm.sh hub    ExecStart of looper-hub.service, on the project machine alone (#157; elsewhere it exits 0, and the
+#                       unit with it): the hub (decisions/project-looper-2026-12-02.md, point 6), looper-vm hub in the
+#                       same image, as run starts the project's looper, beside it: the same disk, socket and settings.
+#                       Its sign-in is Jody's, kept on the data disk by the image, never by this pipeline. Never idle.
 #   looper-vm.sh kick   The orchestrator's pass (the merger's machine): each check machine of looper-checks whose group
 #                       runs no VM is started when its check is needed (`looper-check needed` of its repositories, in
 #                       the looper image, as the merger's app): its stopped VM started, its cache disk with it, or its
@@ -95,14 +101,36 @@ registry_auth() {
 }
 
 # The cache is only a cache (point 3): a directory that is not one, or cannot be written, is removed and made again;
-# if even that fails, the container starts without it, cold. Never repaired by hand, never waited on.
+# if even that fails, the container starts without it, cold. Never repaired by hand, never waited on. The project
+# machine's is its state too (#157): never removed; unusable, nothing starts (1).
 cache_ready() {
   local probe=$cache/.looper-vm-probe
   if mkdir -p "$cache" 2>/dev/null && : > "$probe" 2>/dev/null && rm -f "$probe"; then cache_exec; return 0; fi
+  if [ "$role" = project ]; then log "the cache $cache is unusable: it holds the project's state, so nothing starts"; return 1; fi
   log "the cache $cache is unusable: removed and made again"
   rm -rf "$cache" 2>/dev/null
   if mkdir -p "$cache" 2>/dev/null && : > "$probe" 2>/dev/null && rm -f "$probe"; then cache_exec; return 0; fi
   log "the cache $cache cannot be made: the container starts cold"
+}
+
+# The project machine's cache is its persistent data disk (#157, reserved-vms.tf), device looper-data, which outlives
+# the VM: mounted at the cache before anything uses it, and formatted only when blkid finds no filesystem on it (2),
+# never when it cannot tell. The looper's unit and the hub's both ask, one at a time (a lock), so a new disk is
+# formatted once. No disk, or no mount: 1, and nothing starts.
+data_disk() {
+  local dev=$root/dev/disk/by-id/google-looper-data rc
+  mkdir -p "$state" && exec 9> "$state/data-disk.lock" && flock -w 300 9 || { log "the data disk's lock cannot be taken"; return 1; }
+  if mountpoint -q "$cache"; then exec 9>&-; return 0; fi
+  if [ ! -e "$dev" ]; then log "no data disk ($dev): nothing starts"; exec 9>&-; return 1; fi
+  blkid -p "$dev" >/dev/null 2>&1; rc=$?
+  if [ "$rc" = 2 ]; then
+    log "the data disk $dev has no filesystem: formatted"
+    mkfs.ext4 -q -m 0 -L looper-data "$dev" || { log "the data disk $dev cannot be formatted"; exec 9>&-; return 1; }
+  elif [ "$rc" != 0 ]; then
+    log "blkid cannot read the data disk $dev ($rc): never formatted, nothing starts"; exec 9>&-; return 1
+  fi
+  mkdir -p "$cache" && mount -o discard,defaults "$dev" "$cache" || { log "the data disk $dev cannot be mounted at $cache"; exec 9>&-; return 1; }
+  exec 9>&-
 }
 
 # The build containers never reach the metadata server (#111; the panel's finding 5): it hands out the VM's account's
@@ -143,11 +171,17 @@ package_caches() {
   done
 }
 
+# run [hub]: the unit's container, or with hub the hub's (the project machine's alone).
 run() {
-  local repo org except image role mirror crates try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
-  mkdir -p "$state" && rm -f "$state/stopping" "$state/idle"
-  repo=$(metadata looper-repo) org=$(metadata looper-org) except=$(metadata looper-except) image=$(metadata looper-image)
+  local what=${1:-} name=looper-vm repo org except image role mirror crates try work env=() kicker='' socket=(-v /var/run/docker.sock:/var/run/docker.sock)
   role=$(metadata looper-role)
+  if [ "$what" = hub ]; then
+    [ "$role" = project ] || { log "the hub runs on the project machine alone"; return 0; }
+    name=looper-hub
+  else
+    mkdir -p "$state" && rm -f "$state/stopping" "$state/idle"
+  fi
+  repo=$(metadata looper-repo) org=$(metadata looper-org) except=$(metadata looper-except) image=$(metadata looper-image)
   if [ -z "$image" ]; then
     log "no looper-image in the metadata: nothing to run (the group stays as the kicker sized it)"
     return 0
@@ -172,7 +206,11 @@ run() {
     '') ;;
     check) work=(check "${work[@]}") ;;
     merger) work=(merger "${work[@]}") socket=() ;;
-    *) log "looper-role [$role] is none of check and merger: nothing runs"; return 0 ;;
+    project)
+      [ -n "$org" ] || { log "a project machine works an org, not looper-repo [$repo]: nothing runs"; return 0; }
+      work=(project "${work[@]}")
+      [ "$what" != hub ] || work=(hub "${work[@]:1}") ;;
+    *) log "looper-role [$role] is none of check, merger and project: nothing runs"; return 0 ;;
   esac
   [ -z "$role" ] || envs
   mirror=$(metadata looper-ghcr-mirror)
@@ -189,7 +227,14 @@ run() {
   fi
   package_caches
   registry_auth "$image"
-  cache_ready
+  if [ "$role" = project ] && ! data_disk; then
+    failed 1
+    return
+  fi
+  if ! cache_ready; then
+    failed 1
+    return
+  fi
   if ! metadata_cutoff; then
     log "the build containers could not be cut off from the metadata server: nothing starts, systemd tries again"
     failed 1
@@ -201,7 +246,7 @@ run() {
     log "pull $try of $image failed: again in $((try * poll)) s"
     sleep $((try * poll))
   done
-  docker rm -f looper-vm >/dev/null 2>&1
+  docker rm -f "$name" >/dev/null 2>&1
   if [ "$role" = merger ] && [ -n "$(metadata looper-checks)" ]; then
     orchestrate &
     kicker=$!
@@ -212,7 +257,7 @@ run() {
   # decisions/agentic-dev-flow-2026-11-25.md).
   # Docker's gcplogs driver sends the container's output to Cloud Logging as it is written (the VM's account is a
   # logWriter): with --rm, a container that dies at once took its log with it before the agent read it.
-  docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false \
+  docker run --rm --name "$name" --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false \
     "${socket[@]}" \
     -v "$cache:/var/lib/looper-cache" \
     -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST="$cache" -e LOOPER_VM_REPO="${repo:-$org}" \
@@ -220,8 +265,11 @@ run() {
     "$image" looper-vm "${work[@]}"
   local rc=$?
   [ -z "$kicker" ] || kill "$kicker" 2>/dev/null
-  if [ "$rc" = 0 ] && [ "$role" = merger ] && [ ! -f "$state/stopping" ]; then
-    log "the container exited 0: the merger's machine is never idle, systemd starts it again"
+  if [ "$rc" = 0 ] && [ "$what" = hub ]; then
+    log "the hub exited 0: it is never idle, systemd starts it again"
+    return 1
+  elif [ "$rc" = 0 ] && { [ "$role" = merger ] || [ "$role" = project ]; } && [ ! -f "$state/stopping" ]; then
+    log "the container exited 0: the $role's machine is never idle, systemd starts it again"
     return 1
   elif [ "$rc" = 0 ] && [ ! -f "$state/stopping" ]; then
     log "the container exited 0: idle"
@@ -514,8 +562,9 @@ orchestrate() {
 
 case ${1:-} in
   run) run ;;
+  hub) run hub ;;
   stop) stop ;;
   post) post ;;
   kick) kick ;;
-  *) echo "usage: looper-vm.sh run|stop|post|kick" >&2; exit 2 ;;
+  *) echo "usage: looper-vm.sh run|hub|stop|post|kick" >&2; exit 2 ;;
 esac

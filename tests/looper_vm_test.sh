@@ -334,6 +334,62 @@ echo 0 > "$stub/needed-exit"
 looper run
 [ "$rc" = 1 ] && ! grep -q ' needed ' "$stub/docker" && ok "the merger's run starts its orchestrator beside it, and ends it with the container" || fail "the merger's run with checks: exit $rc, $(cat "$stub/docker")"
 
+# The project machine (#157; decisions/project-looper-2026-12-02.md): looper-vm project for the org, with the socket
+# (its parent builds what it commits), as the merger's app; never idle. Its cache is its persistent data disk
+# (looper-data), formatted only when it holds no filesystem, and mounted before anything starts; no disk, or no mount,
+# and nothing starts. The hub (its own unit) runs beside it, looper-vm hub, on the same disk.
+data=$root/dev/disk/by-id/google-looper-data
+project_world() {
+  world "$image"
+  printf '' > "$stub/attributes/looper-repo"; printf %s tacplus-dev > "$stub/attributes/looper-org"; printf %s project > "$stub/attributes/looper-role"
+  printf '%s\n' LOOPER_MERGER_KEY=tacplus-merger LOOPER_ORG=tacplus-dev > "$stub/attributes/looper-env"
+  mkdir -p "${data%/*}" && : > "$data"
+}
+project_world
+looper run
+grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus-dev -e LOOPER_MERGER_KEY=tacplus-merger -e LOOPER_ORG=tacplus-dev $image looper-vm project --org tacplus-dev" "$stub/docker" &&
+  grep -qxF "iptables $cutoff" "$stub/iptables" && ok "the project machine runs looper-vm project for the org, with the socket, as its app" || fail "the project: exit $rc, docker: $(cat "$stub/docker")"
+[ "$rc" != 0 ] && ok "the project's exit 0 is not idle: systemd starts it again" || fail "the project's exit 0 ended the unit"
+looper post
+! grep -q -e resize -e Instances "$stub/calls" && [ ! -s "$stub/systemctl" ] && ok "the project machine never sizes itself down" || fail "the project resized: $(cat "$stub/calls" "$stub/systemctl")"
+grep -qxF "mkfs.ext4 -q -m 0 -L looper-data $data" "$stub/mount" && grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" &&
+  [ "$(grep -n -m1 "^mount -o discard" "$stub/mount" | cut -d: -f1)" -lt "$(grep -n -m1 '^mount --bind' "$stub/mount" | cut -d: -f1)" ] &&
+  ok "a new data disk is formatted, then mounted at the cache before it is used" || fail "the data disk: $(cat "$stub/mount")"
+project_world
+echo 0 > "$stub/blkid-exit"
+looper run
+! grep -q '^mkfs' "$stub/mount" && grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" && grep -q '^docker run ' "$stub/docker" &&
+  ok "a data disk with a filesystem is mounted, never formatted again" || fail "a used data disk: $(cat "$stub/mount")"
+project_world
+echo 8 > "$stub/blkid-exit"
+looper run
+[ "$rc" = 1 ] && ! grep -q '^mkfs' "$stub/mount" && ! grep -q '^docker run ' "$stub/docker" && ok "a data disk blkid cannot read is never formatted, and nothing starts" || fail "blkid failed: exit $rc, $(cat "$stub/mount" "$stub/docker")"
+project_world
+rm -f "$data"
+looper run
+[ "$rc" = 1 ] && ! grep -q '^docker run ' "$stub/docker" && ok "no data disk: nothing starts, systemd tries again" || fail "no data disk: exit $rc, $(cat "$stub/docker")"
+project_world
+: > "$stub/mount-fails"
+looper run
+[ "$rc" = 1 ] && ! grep -q '^docker run ' "$stub/docker" && ok "a data disk that cannot be mounted: nothing starts" || fail "no mount: exit $rc, $(cat "$stub/docker")"
+project_world
+mkdir -p "$root/var/lib" && echo state > "$root/var/lib/looper-cache"
+looper run
+[ "$rc" = 1 ] && [ "$(cat "$root/var/lib/looper-cache")" = state ] && ! grep -q '^docker run ' "$stub/docker" &&
+  ok "the project's unusable cache is never removed (its state): nothing starts" || fail "the project's cache: exit $rc"
+project_world
+looper hub
+grep -qxF "docker run --rm --name looper-hub --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus-dev -e LOOPER_MERGER_KEY=tacplus-merger -e LOOPER_ORG=tacplus-dev $image looper-vm hub --org tacplus-dev" "$stub/docker" &&
+  grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" && [ "$rc" = 1 ] &&
+  ok "the hub runs looper-vm hub beside the project's looper, on its data disk, and is started again on exit 0" || fail "the hub: exit $rc, docker: $(cat "$stub/docker")"
+world "$image"
+looper hub
+[ "$rc" = 0 ] && ! grep -q '^docker run ' "$stub/docker" && ok "no hub but on the project machine" || fail "a hub elsewhere: exit $rc, $(cat "$stub/docker")"
+project_world
+printf %s tacplus > "$stub/attributes/looper-repo"
+looper run
+[ "$rc" = 0 ] && ! grep -q '^docker run ' "$stub/docker" && ok "a project machine that names a repository runs nothing" || fail "a project with a repo: exit $rc"
+
 # A role it does not know: nothing runs.
 world "$image"
 printf %s build > "$stub/attributes/looper-role"

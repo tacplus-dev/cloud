@@ -205,7 +205,8 @@ plan_check() {
              "\($a) is a VM outside GKE (a \(.type)): \($vm_why)"
            elif .type | endswith("_template") then
              (($after.disk // []) | (map(select(.boot == true)) + .)[0]) as $boot
-             | (select(any($unknown[]; test("^disk($|\\.[0-9]+($|\\.source_image$))")) or ($boot.source_image // "" | test($vm_image) | not))
+             | (($after.disk // []) | ([to_entries[] | select(.value.boot == true) | .key] + [0])[0]) as $bi
+             | (select(any($unknown[]; test("^disk($|\\.\($bi)($|\\.source_image$))")) or ($boot.source_image // "" | test($vm_image) | not))
                 | "\($a) does not boot Container-Optimized OS pinned by name (its boot disk'"'"'s source_image is \($boot.source_image // "unknown" | tojson)): the looper VMs and reserved machines run COS alone, as modules/settings pins it (#11)")
            else empty end),
         (select(.type == "google_compute_firewall")

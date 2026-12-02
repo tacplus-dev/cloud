@@ -424,6 +424,21 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   `common_repository`), a COS VM's pull through `docker-credential-gcr`, a token of `package-reader` or of a pod
   reading the Go and Maven caches. #134's done-when (both gateways' bytes down tenfold, NAT under $5 a day) is
   measured after those land.
+- **The project machine, dormant until the cut-over (#157; decisions/project-looper-2026-12-02.md, Jody 2026-12-02):**
+  a reserved machine of role `project` (`modules/settings`' `project_vm`: c4a-standard-16, on demand, 30 GB boot disk and
+  a 300 GB persistent data disk `project-data`, signing as `tacplus-merger`), which replaces the looper VMs, the merger
+  and both check machines. It runs `looper-vm project --org tacplus-dev` with the socket (tacplus-dev/looper#373) and
+  the hub beside it (`looper-hub.service`, `looper-vm hub`, tacplus-dev/looper#376), its cache the data disk, mounted
+  by `files/looper-vm.sh` (formatted only when it holds no filesystem; no disk or no mount, nothing starts). Its
+  account writes logs, reads the model token, may become `hub-audit`, and signs with the merger's key: the merger
+  key's one-machine rule is relaxed for the project role alone, deliberately. `ci/policy.sh` checks the unknown image
+  of the boot disk alone now. **Its image is empty**, so `apply:ci` makes its account and grants but no VM and no data
+  disk: the quotas hold it only once the looper VMs and `check-tacplus` are gone. **Left:** the cut-over, one settings
+  change on the hub's word (the project machine's image set, `looper_vms` emptied, `merger` and both checks removed),
+  after which `apply:ci` makes the disk and the VM; and the looper image's `looper-vm project` (looper#373) and
+  `looper-vm hub` (looper#376), without which the VM's units fail and restart. Not seen live: the data disk's
+  mount on COS, a replacement keeping it, Remote Control unattended. Tested with the ci stack's plan tests (the
+  settings' cut-over quota), `tests/looper_vm_test.sh` and `tests/policy_test.sh`.
 - **The crates.io proxy, off the NAT (#136; Jody, 2026-11-30: "for Rust, we just run our own"):** in `tacplus-ci` and
   `tacplus-dev` a Cloud Run service `crates` (`modules/crates-cache`) of the official nginx image by digest
   (`nginx:1.31.10-alpine`, `modules/settings` `crates_cache`), a Cargo sparse registry: the index passed to
