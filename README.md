@@ -643,6 +643,16 @@ the looper's reports and managers get their gates from build jobs in tacplus-dev
   ceiling: on an otherwise empty node the gates still burst to it. `ci/policy.sh` refuses, in a plan, any
   `BUILD_GATES_REQUESTS_*` requesting more than 3 CPU or 10Gi. Every other repository's keeps the defaults. It takes
   effect once the looper image pinned in `build.gitlab-ci.yml` carries #202.
+  **Where a tag's release publishes** (#148; tacplus-dev/tacplus#223, tacplus-dev/looper's README, Build pipeline):
+  `BUILD_REGISTRY` = `us-central1-docker.pkg.dev/tacplus-ci/releases`, `GCP_WIF_PROVIDER` = tacplus-ci's provider
+  `gitlab-com/tacplus-dev-build-tags` by its full name (`projects/<tacplus-ci's number, read>/locations/global/...`)
+  and `GCP_PUBLISH_SA` = `release-publish@tacplus-ci.iam.gserviceaccount.com` (below, The release registry). A tag's
+  publish (`<repo>/vX.Y.Z`) reads them; before them `looper-build`, with no default registry since looper fe173e3,
+  refused a tag's release. A branch release's go by names of their own in `build.gitlab-ci.yml`
+  (`BUILD_RELEASE_REGISTRY`, `GCP_RELEASE_*`), so these are the tags' alone. Created, not adopted: build set none
+  of them (the hub, #15). `plan:gitlab` runs after `apply:ci`, so the provider exists before the variable names it.
+  The `runner-image` job's `id_token` names `GCP_WIF_PROVIDER` too; it bakes the runner VMs' image, which nothing
+  runs since #113, and its `GCP_RUNNER_IMAGE_SA` is unset.
 - **Its job token allowlist** (#117; tacplus-dev/looper#262, tacplus-dev/fleet-seatrials#82): the projects of
   `build.job_token_readers`, one `gitlab_project_job_token_scope` each, today tacplus-dev/fleet-seatrials, whose deploy
   reads the release records (`release-<repo>/main/record`, `release-tacplus/main/record`, build's generic packages)
@@ -682,7 +692,9 @@ the looper's reports and managers get their gates from build jobs in tacplus-dev
   module creates a schedule after the build file (`depends_on`); `release` is declared from looper's b6f80ed on, and
   `build_ci_commit` is 3515cbe (with tacplus-dev/looper#285's `context` input: a merge request's build sets `looper/gates`, the status the merger trusts; before it fc6e0f1, looper#279's rules fix), whose looper image (main-b7830b3 or later, as its `default.image` names) carries #252's `looper-build`
   (tacplus-dev/looper#261).
-- **The release's publish identity** (#112, the hub's, by hand: tacplus-dev/tacplus#223's registry
+- **The release's publish identity**, history: the releases now publish to tacplus-ci's release registry, branches
+  (#115) and tags (#148) alike, through providers of this repository's (below, The release registry), and jody1-328023
+  is shut down (#15). What the hub did by hand before, kept for the record (#112, the hub's: tacplus-dev/tacplus#223's registry
   `us-docker.pkg.dev/jody1-328023/tacplus`, its pool, provider and `artifactregistry.writer` binding are in
   jody1-328023 and no stack here holds them). A tag release publishes from the build project's protected tag
   `<repo>/vX.Y.Z`; a branch release from its protected `main`, in the job's environment `registry` (looper-build's
@@ -711,7 +723,7 @@ the looper's reports and managers get their gates from build jobs in tacplus-dev
   ```
 
   Step 2's condition keeps whatever the old one required beyond these (fold its other clauses in). Then a
-  "build main now" of a repository with a `main-green` publishes `<repo>:main-<commit, 12 hex>`.
+  "build main now" of a repository with a `main-green` publishes `<repo>:main-<commit, 12 hex>`.)
 
 **Not yet:** nothing is applied before the first pipeline; the builds need the build runner (tags `arm64`, `build`),
 which the hub registers for tacplus-dev/looper#84.
@@ -908,7 +920,8 @@ each project, Artifact Registry remote repositories in the region, reached over 
 
 #115 (the hub's approval of its design B, on Jody's standing word, 2026-11-26, tacplus-dev/looper#265;
 tacplus-dev/looper#252, tacplus-dev/fleet-seatrials#82): the images tacplus-dev/build's release builds publish by
-digest, `<repo>:<branch>-<commit, 12 hex>`, in `tacplus-ci` rather than jody1-328023 (#15 empties it). `modules/projects/ci/releases.tf`, its names in `modules/settings` (`releases`).
+digest, `<repo>:<branch>-<commit, 12 hex>`, and its tag releases (#148, tacplus-dev/tacplus#223), `<repo>:X.Y.Z`, never
+one of a branch's names, in `tacplus-ci` rather than jody1-328023 (#15 empties it). `modules/projects/ci/releases.tf`, its names in `modules/settings` (`releases`).
 
 - **Where:** the Docker repository `us-central1-docker.pkg.dev/tacplus-ci/releases`, in the region (#120: the host's
   `gcp.resourceLocations` admits it alone; the multi-region `us` of the releases' first home,
@@ -918,11 +931,16 @@ digest, `<repo>:<branch>-<commit, 12 hex>`, in `tacplus-ci` rather than jody1-32
   authoritative binding). Only tacplus-dev/build's publish jobs become it: its protected `main`, in its GitLab
   environment `registry`, through the provider `tacplus-dev-build-release` of the pool `gitlab-com` in `tacplus-ci`
   (condition: the project, a branch, `main`, protected; the binding names the project and environment together, the
-  provider mapping `attribute.project_environment`). Not the build cache's provider, which admits any job of build on
-  any ref. A publish job federates with an `id_tokens` token whose audience is its provider
+  provider mapping `attribute.project_environment`), and its protected tags (`*/v*`, the looper's `<repo>/vX.Y.Z`),
+  in the same environment, through the provider `tacplus-dev-build-tags` of the same pool (#148; condition: the
+  project, a tag, protected, the environment `registry` and protected, so a tag pipeline's other jobs, its gates
+  among them, exchange nothing; mapped as main's). A principal set is the pool's, not a provider's: the one binding
+  admits both, and each provider's condition keeps out everything else; either goes without the other. Not the build
+  cache's provider, which admits any job of build on any ref. A publish job federates with an `id_tokens` token whose audience is its provider
   (`https://iam.googleapis.com/projects/<tacplus-ci's number>/locations/global/workloadIdentityPools/gitlab-com/providers/tacplus-dev-build-release`),
   as `release-publish`: the ci stack's output `releases` gives the registry, the account and the provider, build's
-  variables for a release.
+  variables for a release, and the tags' provider (`tags_wif_provider`), whose three the gitlab stack sets as build's
+  `BUILD_REGISTRY`, `GCP_WIF_PROVIDER` and `GCP_PUBLISH_SA` (above, The build pipeline: its settings).
 - **Its readers:** each deployment that copies a release by digest into its own deploy registry (the same manifest,
   nothing rebuilt), so that the cluster never pulls across projects: `artifactregistry.reader`, authoritative, to its
   identity in `tacplus-dev`. Today seatrials' alone, `seatrials-deploy@tacplus-dev.iam.gserviceaccount.com`, as its
@@ -930,9 +948,11 @@ digest, `<repo>:<branch>-<commit, 12 hex>`, in `tacplus-ci` rather than jody1-32
 - **Guarded:** `ci/policy.sh` refuses, in a plan, any other writer, a reader that is not a service account, or any other
   role on it; the module refuses a reader that is not a service account. The audit lists its bindings (above, The hub's
   audit: registries).
-- **Until build publishes here:** the releases are still in jody1-328023, which the publish job's `BUILD_REGISTRY` and
-  `GCP_WIF_PROVIDER` name; switching a release's publish to this registry and `release-publish` is
-  tacplus-dev/looper's half. fleet-seatrials takes the registry from each release record's `image`, so it follows.
+- **Who publishes here:** a branch release, through the three values `build.gitlab-ci.yml` carries
+  (tacplus-dev/looper#265); a tag's release, through build's project variables (#148). Neither names jody1-328023.
+  fleet-seatrials takes the registry from each release record's `image`, so it follows. A tag's first release
+  (a `<repo>/vX.Y.Z` build) proves the tags' half. A tag pushed again over another digest: looper's publish refuses
+  it, the registry does not (`immutable_tags` is off; PROPOSALS.md).
 
 ## The cluster pipeline
 

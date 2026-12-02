@@ -94,13 +94,14 @@ module "ci" {
   package_caches = module.settings.package_caches
   # The release registry (#115): its readers are the deployments' identities, in the dev project, written out.
   releases = {
-    repository     = module.settings.releases.repository
-    location       = module.settings.releases.location
-    account_id     = module.settings.releases.account_id
-    gitlab_project = module.settings.releases.gitlab_project
-    environment    = module.settings.releases.environment
-    wif_provider   = module.settings.releases.publish_provider
-    readers        = [for d in module.settings.releases.readers : "serviceAccount:${module.settings.deployments[d].account_id}@${module.settings.projects.dev.project}.iam.gserviceaccount.com"]
+    repository        = module.settings.releases.repository
+    location          = module.settings.releases.location
+    account_id        = module.settings.releases.account_id
+    gitlab_project    = module.settings.releases.gitlab_project
+    environment       = module.settings.releases.environment
+    wif_provider      = module.settings.releases.publish_provider
+    tags_wif_provider = module.settings.releases.tags_provider
+    readers           = [for d in module.settings.releases.readers : "serviceAccount:${module.settings.deployments[d].account_id}@${module.settings.projects.dev.project}.iam.gserviceaccount.com"]
   }
   # The audit job's account (#77): read roles on both projects, which only this repository's protected main becomes,
   # through the pipeline's own pool (bootstrap/bootstrap.sh's provider admits nothing else of gitlab.com).

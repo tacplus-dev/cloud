@@ -18,6 +18,11 @@ data "google_project" "bootstrap" {
   project_id = module.settings.bootstrap.project
 }
 
+# The release registry's project (#148), for its tags' provider's full name, which names the project by number.
+data "google_project" "ci" {
+  project_id = module.settings.projects.ci.project
+}
+
 locals {
   cloud   = module.settings.gitlab_project
   secrets = "projects/${module.settings.bootstrap.project}/secrets"
@@ -87,7 +92,19 @@ module "gitlab" {
     # a request must fit a c4a-standard-4 spot node's allocatable after its DaemonSets, and 3500m 12Gi scheduled on
     # none; only the limits may be the ceilings, to which it bursts on an otherwise empty node (ci/policy.sh refuses a
     # larger request). Every other repository's keeps the defaults.
-    variables = { BUILD_GATES_REQUESTS_tacplus = "3 10Gi 3500m 12Gi" }
+    # A tag's release (<repo>/vX.Y.Z, #148; tacplus-dev/tacplus#223, tacplus-dev/looper's README, Build pipeline):
+    # looper-build publishes it to BUILD_REGISTRY, which has no default, as GCP_PUBLISH_SA, through GCP_WIF_PROVIDER, the
+    # id_token's audience. The release registry in tacplus-ci (the ci stack's, modules/settings' releases), <repo>:X.Y.Z
+    # beside the branches' <repo>:<branch>-<commit>, as its one writer, through the provider that admits build's
+    # protected tags in its environment registry alone, in tacplus-ci's pool gitlab-com (the ci stack's build_cache). A branch release's go by names of its own in the build file
+    # (BUILD_RELEASE_REGISTRY, GCP_RELEASE_*), so these are the tags' alone. None is secret. Before this, build set none
+    # of them (the hub, #15): created, not adopted.
+    variables = {
+      BUILD_GATES_REQUESTS_tacplus = "3 10Gi 3500m 12Gi"
+      BUILD_REGISTRY               = "${module.settings.region}-docker.pkg.dev/${module.settings.projects.ci.project}/${module.settings.releases.repository}"
+      GCP_WIF_PROVIDER             = "projects/${data.google_project.ci.number}/locations/global/workloadIdentityPools/gitlab-com/providers/${module.settings.releases.tags_provider}"
+      GCP_PUBLISH_SA               = "${module.settings.releases.account_id}@${module.settings.projects.ci.project}.iam.gserviceaccount.com"
+    }
     # fleet-seatrials rolls dev to each green main release by digest (#117; tacplus-dev/looper#262,
     # tacplus-dev/fleet-seatrials#82): its deploy reads release-<repo>/main/record, and release-tacplus/main/record,
     # with its own JOB-TOKEN, which build's job token allowlist admits.

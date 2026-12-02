@@ -719,7 +719,9 @@ the looper then marks it `promoted` or `declined` here with the date.
   parent needs (the model token's read and the App key's signing). Why: #111 cuts off only the containers started
   through the socket (the panel's finding 5, as asked). Model-written code that the model runs directly in the main
   container can still mint the VM account's tokens, which read `looper-model-token` and sign with `tacplus-looper`.
-- **tacplus's registry and its publish identity as code** (looper, #112, 2026-11-26). What: a stack here holding the
+- **tacplus's registry and its publish identity as code** (looper, #112, 2026-11-26). Moot since #148: the tag releases
+  publish to tacplus-ci's `releases` through `tacplus-dev-build-tags`, both code here, and the build image's path stays
+  ghcr.io's, so no `tacplus.lock` moves. What: a stack here holding the
   registry `tacplus` the releases publish to, its Workload Identity pool and provider and the `artifactregistry.writer`
   binding (tacplus-dev/tacplus#223's, made by hand in jody1-328023; #112 has the hub widen the provider by hand to admit the
   build project's protected `main` in the protected environment `registry`), so the drift job sees them and a change
@@ -777,8 +779,11 @@ the looper then marks it `promoted` or `declined` here with the date.
   record names; (4) which account copies: seatrials-deploy reads `releases` (Jody's decision) but only reads its own
   registry `seatrials`, whose one writer is `seatrials-build` (Cloud Build): fleet-seatrials#82's copy either runs
   on Cloud Build as `seatrials-build` (which then needs the read too: one more reader here) or needs
-  `artifactregistry.writer` on `seatrials` for `seatrials-deploy` (`deploy.tf`'s `registry_roles`). Why: the design's
-  rest, and the copy's write side, which the issue left to fleet-seatrials.
+  `artifactregistry.writer` on `seatrials` for `seatrials-deploy` (`deploy.tf`'s `registry_roles`); (5) since #148
+  (2026-12-02) the tags' `<repo>:X.Y.Z` too: `immutable_tags` on `releases`, so the registry, not only looper's
+  publish, refuses a tag pushed again over another digest (harmless to the branches', unique by commit; it changes
+  the existing repository, so its own commit, #148's question 3). Why: the design's rest, and the copy's write side,
+  which the issue left to fleet-seatrials.
 - **The in-cluster nightly runner and its token secret** (looper, #116, 2026-11-26; tacplus-dev/cluster#46, option A,
   hub's decision on Jody's standing authority): `promoted` 2026-11-26 (ROADMAP.md) and built in #116 (README, The `nightly` runner). What: a dev-stack secret `gitlab-runner-nightly` (`runner_tokens`,
   read by `cluster-admin-pipeline` alone, the same bindings as the others) and a gitlab-stack group runner of

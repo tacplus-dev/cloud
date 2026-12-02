@@ -15,6 +15,8 @@
   "GET /api/v4/users": [{"id": 2002, "username": "tacplus-looper-bot", "name": "tacplus-looper-bot", "state": "active"}],
   "GET /billing/v1/projects/tacplus-bootstrap/billingInfo": {"name": "projects/tacplus-bootstrap/billingInfo", "projectId": "tacplus-bootstrap", "billingAccountName": "billingAccounts/000000-111111-222222", "billingEnabled": true},
   "GET /rm/v1/projects/tacplus-bootstrap": {"projectNumber": "123456789012", "projectId": "tacplus-bootstrap", "lifecycleState": "ACTIVE", "name": "tacplus-bootstrap", "parent": {"type": "folder", "id": "1"}},
+  "GET /billing/v1/projects/tacplus-ci/billingInfo": {"name": "projects/tacplus-ci/billingInfo", "projectId": "tacplus-ci", "billingAccountName": "billingAccounts/000000-111111-222222", "billingEnabled": true},
+  "GET /rm/v1/projects/tacplus-ci": {"projectNumber": "210987654321", "projectId": "tacplus-ci", "lifecycleState": "ACTIVE", "name": "tacplus ci", "parent": {"type": "folder", "id": "2"}},
   "GET /sm/v1/projects/tacplus-bootstrap/secrets/tacplus-reader-app-id/versions/1": {"name": "projects/123456789012/secrets/tacplus-reader-app-id/versions/1", "state": "ENABLED", "createTime": "2026-11-02T00:00:00Z"},
   "GET /sm/v1/projects/tacplus-bootstrap/secrets/tacplus-reader-app-id/versions/1:access": {"name": "projects/123456789012/secrets/tacplus-reader-app-id/versions/1", "payload": {"data": "c3R1Yg=="}},
   "GET /sm/v1/projects/tacplus-bootstrap/secrets/tacplus-reader-installation-id/versions/1": {"name": "projects/123456789012/secrets/tacplus-reader-installation-id/versions/1", "state": "ENABLED", "createTime": "2026-11-02T00:00:00Z"},

@@ -157,7 +157,9 @@ output "releases" {
     (tacplus-dev/looper#252). Its one writer, the ci project's account account_id, which only gitlab_project's jobs on
     its protected main in its GitLab environment environment (the publish jobs) become, through the ci project's
     gitlab-com pool and its provider publish_provider (not wif_provider, the bootstrap's name alone here:
-    tests/settings_test.sh). Its readers, by deployment: each one's identity (deployments'
+    tests/settings_test.sh). Its tags (#148, tacplus-dev/tacplus#223: <repo>:X.Y.Z, beside the branches' and never one
+    of their names) are published by the same account, from gitlab_project's protected tags (*/v*) in environment,
+    through a provider of their own in the same pool, tags_provider (build's GCP_WIF_PROVIDER). Its readers, by deployment: each one's identity (deployments'
     account_id, in the dev project), which copies a release by digest into its own deploy registry
     (tacplus-dev/fleet-seatrials#82: seatrials' releases job, as seatrials-deploy). Nobody else reads it.
   EOT
@@ -168,6 +170,7 @@ output "releases" {
     gitlab_project   = "tacplus-dev/build"
     environment      = "registry"
     publish_provider = "tacplus-dev-build-release"
+    tags_provider    = "tacplus-dev-build-tags"
     readers          = ["seatrials"]
   }
 }

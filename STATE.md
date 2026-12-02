@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by the looper (#134).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by the looper (#148).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
@@ -655,6 +655,16 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-01 by th
   the policy's fixtures and the audit's stubs. Not yet live: `apply:ci`, then build publishing there
   (tacplus-dev/looper#265: until then the releases are in jody1-328023, which seatrials-deploy cannot read), then the
   acceptance, `crane manifest` of a release by digest as `seatrials-deploy`.
+- **Tag releases into `releases` (#148; tacplus-dev/tacplus#223, approved by Jody 2026-12-01, the hub's 2026-12-02;
+  design A):** the ci stack's provider `tacplus-dev-build-tags` in tacplus-ci's pool `gitlab-com` admits tacplus-dev/build's
+  protected tags (`*/v*`) in its protected environment `registry` alone, mapped as `tacplus-dev-build-release`, so
+  `release-publish`'s one binding admits both (no new writer; the policy unchanged); its output `releases` gains
+  `tags_wif_provider`. The gitlab stack sets build's `BUILD_REGISTRY` (`us-central1-docker.pkg.dev/tacplus-ci/releases`),
+  `GCP_WIF_PROVIDER` (the tags' provider, by tacplus-ci's number, read) and `GCP_PUBLISH_SA` (`release-publish`), the
+  tags' alone (a branch release's are the build file's `GCP_RELEASE_*`). Tested with mock providers (the ci plan) and the
+  stub API (the gitlab plan). Not yet live: `apply:ci` then `apply:gitlab` (in that order, by the pipeline's needs), then
+  a tag's first release (`<repo>/vX.Y.Z`) proves it. Open: `immutable_tags` on `releases` (PROPOSALS.md, #115's
+  follow-ups, 5); `runner-image` still names `GCP_WIF_PROVIDER`, unused since #113.
 - **Released / deployed:** nothing released. The first pipeline (3030204494) applied `folder`, and `ci` and `dev` in part (#16).
 - **Known gaps:** never run against real GCP or GitLab: the plans are tested against mock providers (the gitlab
   stack's also against a stub of gitlab.com's API, #17), so an API's
