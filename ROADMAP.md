@@ -48,6 +48,7 @@ Nothing built yet. The design is approved (tacplus-dev/roadmap#2, 2026-11-02).
 - A crates.io caching proxy we run, reached without the NAT, for every Rust build (#136; parent #134). Jody, 2026-11-30: "We use Google's native stuff for everything except for Rust. And for Rust, we just run our own."
 - One tacplus project: fold tacplus-ci into tacplus-dev, then delete tacplus-ci; after the cost fixes (#134, #136) and seatrials (#137). Jody, 2026-11-30: "So we can have 4 projects total. tacplus, tacplus-bootstrap, seabeam, and seabeam-bootstrap"; "queue it behind the cost fixes and seatrials".
 - A Cloud DNS zone for tac.plus, beside tacplus.dev's: step 1 of the move to tac.plus ([#145](https://github.com/tacplus-dev/cloud/issues/145)). Jody, 2026-12-01: "zone first is the right call".
+- Tag releases (<repo>/vX.Y.Z) publish to a tacplus-ci Artifact Registry through a provider for build's protected tags (tacplus#223) ([#148](https://github.com/tacplus-dev/cloud/issues/148)). Part of tacplus-dev/tacplus#223 (images to Artifact Registry through WIF; approved by Jody, 2026-12-01); hub, 2026-12-01.
 
 ## Later
 - `prod`: its project, the `cloud-prod-pipeline` identity and the `apply-prod` gate, when Jody says production is next (`tacplus-dev/roadmap:PRODUCTION.md`).
