@@ -393,6 +393,13 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   in tacplus-ci's Cloud Logging, which no looper reads; the new lines will say), and so whether tacplus main gets a
   verdict within a gate's time of a merge once this is applied. A stopped VM keeps its template until it runs
   (PROPOSALS.md).
+  **Since #153:** on 2026-12-02 check-tacplus ran idle from 08:25Z (018a94c's apply) through three unchecked tacplus
+  merges, the kick logging `running:` and leaving it. The kick now restarts a running check machine whose `needed`
+  line says the check is down, lost, or none started in `LOOPER_VM_STALL` (10 minutes) of main's wait
+  (`stopInstances` polled to `DONE`, then `startInstances`, at most once in that bound of its last start or restart).
+  Tested against the stubs. **Not yet:** `needed --alarm` (one issue filed when the check is down or lost), which the
+  looper image refuses until a re-pin with tacplus-dev/looper#365; why the machine was idle (its kick lines, readable
+  once looper#365's `looper-vm kick-lines` is on the machines).
 - **The ghcr.io caches, off the NAT (#134; Jody, 2026-11-30: Cloud NAT's data processing 40% of the bill):** in
   `tacplus-ci` and `tacplus-dev` an Artifact Registry remote repository `ghcr` of `https://ghcr.io` (anonymous: the
   images pulled are public), its cached versions deleted after 14 days, read by the VMs' accounts (ci) and `gke-nodes`
