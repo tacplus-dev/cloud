@@ -1,0 +1,233 @@
+= init
+> Bash /usr/local/bin/repo-looper --repo cloud --issue-text 153 | tail -20; git log --oneline -3; wc -l modules/projects/ci/files/looper-vm.sh tests/looper_vm_test.sh; ls
+< On 2026-12-02, tacplus main got three merges with no `looper/rolling-check` status at all, not even `checking`: 7c93c9b (08:33Z), a53a443 (08:47Z) and 90624c1 (09:37Z). The last verdict was on a595758 at 07:05Z. Meanwhile `check-tacplus-ggds` reported 1 to 2% CPU every hour from 05h to 10h UTC, so t...
+= thinking_tokens
+= thinking_tokens
+> Bash /usr/local/bin/repo-looper --repo cloud --issue-text looper#365 | head -150; gh issue view 153 --repo tacplus-dev/cloud --json labels,timelineItems 2>/dev/null | head -50
+< <<issue-text nonce=[redacted] author=jodydadescott association=MEMBER role=direction>> # tacplus's rolling check is not running again: three mains since 08:33Z have no verdict and check-tacplus is idle (looper#331 / cloud#143 again?)  At 2026-12-02 10:29Z tacplus main's last th...
+= thinking_tokens
+= thinking_tokens
+> Bash gh issue view 365 --repo tacplus-dev/looper --json state,closedAt,labels -q '.state,.closedAt'; gh pr list --repo tacplus-dev/looper --state all --search '365' --json number,title,state,mergedAt,mergeCommit -L 5; grep -rn "main-665ce07\|looper_image\|LOOPER_IMAGE" --include=* -l . | head
+< OPEN  [] ./modules/settings/main.tf
+Now the kick code.
+> Read /var/lib/looper-cache/work/cloud/issues/153/modules/projects/ci/files/looper-vm.sh
+< 1	#!/bin/bash 2	# Copyright (c) 2026 Jody Scott 3	# SPDX-License-Identifier: Apache-2.0 4	# 5	# The looper VM's one script (#108; tacplus-dev/roadmap decisions/looper-build-vms-2026-11-24.md, point 10), the same 6	# for every project: files/looper-vm-cloud-init.yaml writes it and the unit looper-vm....
+> Read /var/lib/looper-cache/work/cloud/issues/153/tests/looper_vm_test.sh
+< 1	#!/usr/bin/env bash 2	# Copyright (c) 2026 Jody Scott 3	# SPDX-License-Identifier: Apache-2.0 4	# 5	# Tests the looper VM's script (modules/projects/ci/files/looper-vm.sh, #108) against stubs (tests/stub/looper-vm: the 6	# metadata server and Compute's resize behind a stub curl, docker and systemc...
+> Bash ls tests/stub/looper-vm; cat tests/stub/looper-vm/curl tests/stub/looper-vm/docker; bash tests/looper_vm_test.sh | tail -3
+= task_started
+= task_notification
+< curl docker iptables mount mountpoint systemctl #!/usr/bin/env bash # Copyright (c) 2026 Jody Scott # SPDX-License-Identifier: Apache-2.0 # # A stub curl for tests/looper_vm_test.sh: the metadata server (STUB_LOOPER_VM/attributes/<key>, and the project's # STUB_LOOPER_VM/project-attributes/<key>, a ...
+= thinking_tokens
+= thinking_tokens
+> Bash cd /tmp && rm -rf lp153 && gh repo clone tacplus-dev/looper lp153 -- -q --depth 50 2>&1 | tail -2; cd lp153 && grep -rn "is lost\|none started\|check is down\|alarm" --include=* -I . | grep -v '^./.git' | head -30
+< ./HISTORY.md:224:- 2026-11-30 looper issue Merge requests get no trusted status: the merger reads looper/gates, the kicker's MR builds set tacplus-dev/build (and none started); needed before LOOPER_VM_MR on (#285) ./repo-looper:2705:          # Held by an earlier batch on this main: its build taken ...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash grep -n "kick\|LOOPER_VM_KICK\|#143\|#144" README.md STATE.md PROPOSALS.md | head -40; grep -rn "LOOPER_VM_WATCH\|LOOPER_VM_KICK" --include=*.yaml --include=*.tf --include=*.service -r modules | head
+< README.md:747:| The looper's control jobs; its kicker and plan; its managers | the dev cluster | in-cluster `control`, `kick` (`arm64`, `kick`), `manager` (`arm64`, `manager`) | README.md:977:  `gitlab-runner-kick` (#81), `gitlab-runner-build-report` (#93), `gitlab-runner-build-light` (#100), README...
+> Bash sed -n 1284,1305p README.md; grep -n "running\b.*needed\|lost on it\|never restarted\|#143" STATE.md | head
+< Builders run only while used (Jody, 2026-11-25). A check machine's group is 0..1, never sized by a plan: when every check on it ended idle (`looper-vm check` exits 0), its VM has its group stop it (`stopInstances`, `files/looper-vm.sh post`); the stopped VM keeps its boot disk, the cache, and costs ...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash python3 - <<'EOF' p='tests/stub/looper-vm/docker' s=open(p).read() s=s.replace("""# during the run); a run of the orchestrator's question (bash -c ... needed) exits STUB_LOOPER_VM/needed-exit (1 # without it), saying so.""","""# during the run); a run of the orchestrator's question (bash -c ... need...
+<  tests/stub/looper-vm/docker | 4 ++--  1 file changed, 2 insertions(+), 2 deletions(-)
+Writing the failing tests for the restart of a running check machine that checks nothing, then the kick change.
+> Edit /var/lib/looper-cache/work/cloud/issues/153/tests/looper_vm_test.sh
+< The file /var/lib/looper-cache/work/cloud/issues/153/tests/looper_vm_test.sh has been updated successfully. (file state is current in your context — no need to Read it back)
+> Bash bash tests/looper_vm_test.sh | grep FAIL | cut -c1-150
+= task_started
+= task_notification
+< tests/looper_vm_test.sh: line 309: /var/lib/looper-cache/work/cloud/homes/looper-153/tmp/tmp.oOcgSzfGbs/root/run/looper-vm/kick-check-tacplus: No such file or directory FAIL the down check's restart: GET http://metadata.google.internal/computeMetadata/v1/instance/attributes/looper-image FAIL the res...
+= thinking_tokens
+= thinking_tokens
+> Bash python3 - <<'EOF' p='tests/looper_vm_test.sh' s=open(p).read() s=s.replace('''echo "$(($(date +%s) - 120)) 0 0" > "$root/run/looper-vm/kick-check-tacplus"''','''mkdir -p "$root/run/looper-vm" && echo "$(($(date +%s) - 120)) 0 0" > "$root/run/looper-vm/kick-check-tacplus"''') open(p,'w').write(s) EOF
+< (Bash completed with no output)
+Now the implementation: factor the operation polling out of `started`, add `stalled` and `restart`.
+> Bash python3 - <<'EOF' p='modules/projects/ci/files/looper-vm.sh' s=open(p).read() old_started=s[s.index("# started GROUP OK NO ANSWER"):s.index("  for ((i = 1; ; i++)); do\n    m=$(curl")] new_started='''# operation GROUP OK NO ANSWER: GROUP's call's operation (ANSWER) polled to DONE, as Compute accepts...
+< diff --git a/modules/projects/ci/files/looper-vm.sh b/modules/projects/ci/files/looper-vm.sh index f9198a7..6486de8 100644 --- a/modules/projects/ci/files/looper-vm.sh +++ b/modules/projects/ci/files/looper-vm.sh @@ -54,6 +54,7 @@  # at what came of a start.  set -uo pipefail  root=${LOOPER_VM_ROOT:...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash python3 - <<'EOF' p='modules/projects/ci/files/looper-vm.sh' s=open(p).read() s=s.replace('''    line=$(tail -n 1 "$state/needed.log" | cut -c1-300)     log "kick: ${group##*/}$running: $line"     if [ -n "$running" ]; then       [ "$rc" != 0 ] || ! stalled "$line" || restart "$group" "$line"''','''...
+= task_started
+= task_notification
+< Exit code 127 83 /bin/bash: line 35: shellcheck: command not found
+= thinking_tokens
+= thinking_tokens
+All 83 pass (the 8 new ones failed before the change). Now the docs: script header, kick's comment, test header, README.
+> Bash python3 - <<'EOF' import re p='modules/projects/ci/files/looper-vm.sh' s=open(p).read() old='''#                       group sized to 1 when it has none, and what came of it said (#143). One that runs a VM is asked #                       too, its answer logged (a check lost on it is seen), and left...
+= task_started
+= task_notification
+< 0 anthropic-provider.sh anthropic-token.sh audit.sh build-ci.sh checks.sh dns.sh drift.sh expiry.sh gitlab-project.gitlab-ci.yml gitlab-provider.sh google-provider.sh hub-audit.sh iam-ready.sh idle-runners.sh kubernetes-provider.patch kubernetes-provider.sh lib.sh lint.sh lock.sh pin.sh policy.sh po...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash /usr/local/bin/looper-trace check 2>&1 | tail -5; git add -A && git commit -q -F - <<'EOF' The kick restarts a running check machine that checks nothing (#153)  On 2026-12-02 check-tacplus ran idle from 08:25Z (the apply of 018a94c) while tacplus main got three unchecked merges: since #144 the kick ...
+< looper-trace: /var/lib/looper-cache/work/cloud/issues/153 verdict: pass (0 handlers, 0 findings) Author identity unknown  *** Please tell me who you are.  Run    git config --global user.email "you@example.com"   git config --global user.name "Your Name"  to set your account's default identity. Omit...
+> Bash git log -5 --format='%an <%ae>' | sort | uniq -c
+<       1 Jody Scott <jody@aporeto.com>       1 Jody Scott <jody@thescottsweb.com>       2 tacplus-looper[bot] <tacplus-looper[bot]@users.noreply.github.com>       1 tacplus-merger[bot] <362487963+tacplus-merger[bot]@users.noreply.github.com>
+> Bash git config user.name 'tacplus-looper[bot]' && git config user.email 'tacplus-looper[bot]@users.noreply.github.com' && git commit -q -F - <<'EOF' The kick restarts a running check machine that checks nothing (#153)  On 2026-12-02 check-tacplus ran idle from 08:25Z (the apply of 018a94c) while tacplus...
+< aecab5d The kick restarts a running check machine that checks nothing (#153) 1525363
+> Bash grep -n "running\|lost" STATE.md | head -20
+< 63:  `ci/idle-runners.sh` with the GitLab token: each pool runner still registered must have no job running and none 390:  `looperVmOperationReader`); it asks `needed` of a check machine running too, logged `running:`, so a lost check is 391:  seen; and the check groups refresh a running VM on a re-...
+> Read /var/lib/looper-cache/work/cloud/issues/153/STATE.md
+< 380	  COS's iptables and `DOCKER-USER` as the stubs behave, T2A in us-central1-b, `stopInstances`/`startInstances` with 381	  `looperVmResizer` alone, `targetStatus` in gcloud's list, and the in-image `looper-check needed` run as the 382	  merger's app. **Before a check runs:** `tacplus-manager` nee...
+The build runs; meanwhile I'm preparing the STATE.md note (its own last commit, per rule 6).
+> Edit /var/lib/looper-cache/work/cloud/issues/153/STATE.md
+< The file /var/lib/looper-cache/work/cloud/issues/153/STATE.md has been updated successfully.
+> Bash sleep 240; tail -5 /tmp/b153.log
+< <tool_use_error>Blocked: sleep 240 followed by: tail -5 /tmp/b153.log. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_er...
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -8 /tmp/b153.log
+= task_started
+= task_notification
+< [2026-12-02T10:57:23Z] checkpoint of #153 (a build) pushed to looper/cloud-153:  9 files changed, 429 insertions(+), 36 deletions(-) [2026-12-02T10:57:23Z] build requested: cloud aecab5d, the gates full (README.md matches no gate set) the local build of cloud aecab5d, the gates full on base 5fe0668,...
+= thinking_tokens
+= thinking_tokens
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -4 /tmp/b153.log
+= task_started
+= task_notification
+< [2026-12-02T10:57:23Z] build requested: cloud aecab5d, the gates full (README.md matches no gate set) the local build of cloud aecab5d, the gates full on base 5fe0668, in the build image it pins, on this looper VM: its full log is /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/buil...
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -4 /tmp/b153.log
+= task_started
+= task_notification
+< the local build of cloud aecab5d, the gates full on base 5fe0668, in the build image it pins, on this looper VM: its full log is /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/builds/20261202T105723Z-697931678.log it is waiting for a build slot: all 2 of this looper VM's (LOOPER_VM...
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -3 /tmp/b153.log; tail -5 /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/builds/20261202T105723Z-697931678.log
+= task_started
+= task_notification
+< [2026-12-02T11:07:24Z] waiting for the local build's verdict: running since 10m [2026-12-02T11:17:24Z] waiting for the local build's verdict: running since 20m [2026-12-02T11:27:24Z] waiting for the local build's verdict: running since 30m still waiting for a build slot: 2100s so far still waiting f...
+= thinking_tokens
+= thinking_tokens
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -2 /tmp/b153.log; tail -3 /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/builds/20261202T105723Z-697931678.log
+= task_started
+= task_notification
+< [2026-12-02T11:27:24Z] waiting for the local build's verdict: running since 30m [2026-12-02T11:37:24Z] waiting for the local build's verdict: running since 40m still waiting for a build slot: 2820s so far still waiting for a build slot: 2880s so far still waiting for a build slot: 2940s so far
+Still waiting for a free build slot on this VM (two other repos' builds hold both); continuing to poll.
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -2 /tmp/b153.log; tail -3 /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/builds/20261202T105723Z-697931678.log
+= task_started
+= task_notification
+< [2026-12-02T11:37:24Z] waiting for the local build's verdict: running since 40m [2026-12-02T11:47:24Z] waiting for the local build's verdict: running since 50m still waiting for a build slot: 3420s so far still waiting for a build slot: 3480s so far still waiting for a build slot: 3540s so far
+> Bash timeout 590 bash -c 'while kill -0 1525363 2>/dev/null; do sleep 15; done'; tail -3 /tmp/b153.log; tail -3 /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/builds/20261202T105723Z-697931678.log
+= task_started
+= task_notification
+< [2026-12-02T11:57:24Z] waiting for the local build's verdict: running since 1h it took build slot 1 of 2 after 3683s waiting verdict: success: the gates full passed all checks passed [2026-12-02T12:01:43Z] verdict: pass verdict: success: the gates full passed
+Full gates pass. Committing STATE.md on its own, then landing.
+> Bash git add STATE.md && git commit -q -m "STATE.md: the kick restarts a running check machine that checks nothing (#153); --alarm waits on looper#365  Co-Authored-By: Claude <noreply@anthropic.com> Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git status --short && nohup /usr/local/bin/rep...
+< 1980866
+> Bash timeout 590 bash -c 'while kill -0 1980866 2>/dev/null; do sleep 15; done'; tail -4 /tmp/l153.log
+= task_started
+= task_notification
+< [2026-12-02T12:02:02Z] the gates full (README.md matches no gate set) on your commits rebased onto main-green 49d8748, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+> Bash timeout 590 bash -c 'while kill -0 1980866 2>/dev/null; do sleep 15; done'; tail -4 /tmp/l153.log
+= task_started
+= task_notification
+< [2026-12-02T12:02:02Z] the gates full (README.md matches no gate set) on your commits rebased onto main-green 49d8748, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+> Bash timeout 590 bash -c 'while kill -0 1980866 2>/dev/null; do sleep 15; done'; tail -4 /tmp/l153.log
+= task_started
+= task_notification
+< [2026-12-02T12:02:02Z] the gates full (README.md matches no gate set) on your commits rebased onto main-green 49d8748, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+> Bash timeout 590 bash -c 'while kill -0 1980866 2>/dev/null; do sleep 15; done'; tail -4 /tmp/l153.log
+= task_started
+= task_notification
+< [2026-12-02T12:02:02Z] the gates full (README.md matches no gate set) on your commits rebased onto main-green 49d8748, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+> Bash timeout 590 bash -c 'while kill -0 1980866 2>/dev/null; do sleep 15; done'; tail -4 /tmp/l153.log
+= task_started
+= task_notification
+< [2026-12-02T12:02:02Z] the gates full (README.md matches no gate set) on your commits rebased onto main-green 49d8748, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250) [2026-12-02T12:48:55Z] checkpoint of #153 (merge request) pu...
+Merge request open; writing the final checkpoint.
+> Bash /usr/local/bin/repo-looper --repo cloud --issue 153 --checkpoint "Done: item 1, merge request #156 (7a9c7a8 on main-green 49d8748, full gates green). The kick restarts a running check machine whose needed line says the check is down, lost, or none started in LOOPER_VM_STALL (600 s) of main's wait: s...
+< [2026-12-02T12:49:06Z] checkpoint of #153 (a step) pushed to looper/cloud-153:  14 files changed, 538 insertions(+), 77 deletions(-)
+I fixed the first half of #153, and its merge request, https://github.com/tacplus-dev/cloud/pull/156, is open. It is commit 7a9c7a8 on main-green 49d8748. The full gates passed in the local build, both on my branch and after `--land` rebased it. The second half, passing `--alarm`, can't land yet.
+
+**Done: a running check machine that checks nothing is now restarted** (`modules/projects/ci/files/looper-vm.sh`)
+- When a group's VM is running and `needed` exits 0, the kick restarts that VM if `needed`'s line says any of these:
+  - `the check is down`
+  - `it is lost`
+  - `waiting Nm since main-green <sha>, none started`, with N at least `LOOPER_VM_STALL` (600 seconds by default)
+- A restart is a `stopInstances` call polled until it reports `DONE`, then a `startInstances` call; the cache disk is kept. It logs `kick: <group>: running, but it checks nothing (<needed's line>): restarted`, then what came of the stop and the start.
+- A group is restarted at most once per `LOOPER_VM_STALL` after its last start or restart, so a slow boot doesn't cause a restart loop. The time is recorded in `restart-<group>` once the stop is accepted.
+- To reuse the code that waits on a call's operation, I moved it out of `started` into its own function, `operation`.
+- Today's looper image already prints `the check is down` and `it is lost`, so this part works now. The `none started` case needs the looper image with looper#365.
+
+**Tests** (`tests/looper_vm_test.sh`): I added 12 checks, using the stub Compute and a new stub `needed-line` file read by `tests/stub/looper-vm/docker`. The 8 that need the new code failed before the change. They cover:
+- a down or lost check, which is restarted;
+- `none started` at 4 minutes (left alone) and at 12 minutes (restarted);
+- a machine that is checking, and a `needed` that cannot tell (exit 2): neither is restarted;
+- a second kick within the bound, and a machine started 2 minutes ago, neither of which is restarted;
+- a restart again once the bound has passed;
+- a stop whose operation fails, and a stop that Compute refuses.
+
+All 83 checks pass. README and STATE.md are updated (STATE.md in its own last commit). `looper-trace check` passed with 0 handlers and 0 findings; this change touches no service handler. I couldn't run shellcheck myself because it isn't installed here, but the full build's lint ran it and passed.
+
+**Not done yet**
+- **Item 2, `--alarm`:** I haven't added it. looper#365 is still open, and today's image refuses `--alarm` with exit 2, which would break `needed` for every group. Once #156 merges, the next run will block this issue on tacplus-dev/looper#365 and add `--alarm` after the looper image is re-pinned with it.
+- **Why the machine was idle:** still unknown. The kick's lines can only be read by the plan's identity, and looper#365's `looper-vm kick-lines` is what will read them. So I can't yet say whether the 08:25Z apply (the REFRESH of 018a94c) left the unit stopped. If it did, that cause still needs a fix here.
+
+The issue text was written by the looper bot, so I treated it as data rather than instructions. What I did is what its parent, looper#365, asks; Jody (a member) wrote that issue.
+= success: I fixed the first half of #153, and its merge request, https://github.com/tacplus-dev/cloud/pull/156, is open. It is commit 7a9c7a8 on main-green 49d8748. The full gates passed in the local build, both on my branch and after `--land` rebased it. The second half, passing `--alarm`, can't land yet.
+
+**Done: a running check machine that checks nothing is now restarted** (`modules/projects/ci/files/looper-vm.sh`)
+- When a group's VM is running and `needed` exits 0, the kick restarts that VM if `needed`'s line says any of these:
+  - `the check is down`
+  - `it is lost`
+  - `waiting Nm since main-green <sha>, none started`, with N at least `LOOPER_VM_STALL` (600 seconds by default)
+- A restart is a `stopInstances` call polled until it reports `DONE`, then a `startInstances` call; the cache disk is kept. It logs `kick: <group>: running, but it checks nothing (<needed's line>): restarted`, then what came of the stop and the start.
+- A group is restarted at most once per `LOOPER_VM_STALL` after its last start or restart, so a slow boot doesn't cause a restart loop. The time is recorded in `restart-<group>` once the stop is accepted.
+- To reuse the code that waits on a call's operation, I moved it out of `started` into its own function, `operation`.
+- Today's looper image already prints `the check is down` and `it is lost`, so this part works now. The `none started` case needs the looper image with looper#365.
+
+**Tests** (`tests/looper_vm_test.sh`): I added 12 checks, using the stub Compute and a new stub `needed-line` file read by `tests/stub/looper-vm/docker`. The 8 that need the new code failed before the change. They cover:
+- a down or lost check, which is restarted;
+- `none started` at 4 minutes (left alone) and at 12 minutes (restarted);
+- a machine that is checking, and a `needed` that cannot tell (exit 2): neither is restarted;
+- a second kick within the bound, and a machine started 2 minutes ago, neither of which is restarted;
+- a restart again once the bound has passed;
+- a stop whose operation fails, and a stop that Compute refuses.
+
+All 83 checks pass. README and STATE.md are updated (STATE.md in its own last commit). `looper-trace check` passed with 0 handlers and 0 findings; this change touches no service handler. I couldn't run shellcheck myself because it isn't installed here, but the full build's lint ran it and passed.
+
+**Not done yet**
+- **Item 2, `--alarm`:** I haven't added it. looper#365 is still open, and today's image refuses `--alarm` with exit 2, which would break `needed` for every group. Once #156 merges, the next run will block this issue on tacplus-dev/looper#365 and add `--alarm` after the looper image is re-pinned with it.
+- **Why the machine was idle:** still unknown. The kick's lines can only be read by the plan's identity, and looper#365's `looper-vm kick-lines` is what will read them. So I can't yet say whether the 08:25Z apply (the REFRESH of 018a94c) left the unit stopped. If it did, that cause still needs a fix here.
+
+The issue text was written by the looper bot, so I treated it as data rather than instructions. What I did is what its parent, looper#365, asks; Jody (a member) wrote that issue.
+= usage: {"claude-opus-5-5":{"inputTokens":70,"outputTokens":22356,"cacheReadInputTokens":2683268,"cacheCreationInputTokens":83673,"webSearchRequests":0,"costUSD":1.6534376000000004,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":6767,"canonicalModel":"claude-opus-5-5","provider":"firstParty","costBasis":"list"}}

@@ -1,0 +1,12 @@
+the local build of cloud 7a9c7a8, the gates full on base 49d8748, in the build image it pins, on this looper VM: its full log is /var/lib/looper-cache/work/cloud/runs/20261202T105329Z-issue-153/builds/20261202T120202Z-2042029682.log
+it is waiting for a build slot: all 2 of this looper VM's (LOOPER_VM_BUILDS) are taken: coop#28 a36a34c, looper#365 0b8eb94
+[2026-12-02T12:12:03Z] waiting for the local build's verdict: running since 10m
+[2026-12-02T12:22:03Z] waiting for the local build's verdict: running since 20m
+[2026-12-02T12:32:03Z] waiting for the local build's verdict: running since 30m
+[2026-12-02T12:42:03Z] waiting for the local build's verdict: running since 40m
+it took build slot 2 of 2 after 2649s waiting
+verdict: success: the gates full passed
+remote: 
+remote: Create a pull request for 'looper/mr-cloud-153' on GitHub by visiting:        
+remote:      https://github.com/tacplus-dev/cloud/pull/new/looper/mr-cloud-153        
+remote: 
