@@ -530,7 +530,11 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   LOW semgrep finding (`ci/lib.sh:64`, IFS set globally), none failing the policy.
 - **tacplus-dev/build's trigger and schedules (#26, #67, #112; looper#71, #84, #164, #252):** the gitlab stack's `build`
   (`modules/gitlab/build.tf`): tacplus-dev/build's `.gitlab-ci.yml`, tacplus-dev/looper's `ci/build.gitlab-ci.yml` at
-  `build_ci_commit` (b40b42b since #112: looper#252's `release` input and branch releases, on the looper image c3a8b379,
+  `build_ci_commit` (3056112 since #151: the looper image 09c6dc06, main-57daf1e, whose plan skips a release line
+  main's `release-lines.yaml` retires, looper#293, operator's `release/0.1` among them; `BUILD_BUILDER_IMAGE` tacplus's build
+  image 20261201-8e908bc, a publish with rootless BuildKit on the build runner, looper#172; `BUILD_DIND_TAGS`
+  `arm64, build-dind`, no runner yet, tacplus-dev/cluster#73, looper#290; before it 3515cbe, looper#285's `context`
+  input; before it b40b42b, #112: looper#252's `release` input and branch releases, on the looper image c3a8b379,
   main-7c1dc4d, looper#261; before it 3e40ec7, #109: looper#237's build of 4 jobs, `BUILD_CHILD_VERDICT` "true" on the looper image
   d53cb7c1 (main-e0ab92d, whose child's security job sets the verdict, `looper-build scan`), `tests/build_ci_test.sh`
   refusing it on 790b7849; before it 3ed6045, #92: looper#221's image 790b7849, with looper#207's side-by-side scanners
