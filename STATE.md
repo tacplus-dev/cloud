@@ -1,11 +1,13 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by the looper (#148).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by the looper (#152).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
-  `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
-  `build:2.6` (#102; `tests/ci_test.sh` refuses one; looper#226's nightly scan moves it; `.github/workflows/gates.yml`
-  still at build:20261123-57a6521's digest, PROPOSALS.md); before it build:20261123-57a6521's digest, #104;
+  `ghcr.io/tacplus-dev/tacplus/build:20261202-7b5a97d` by digest, the 2.8 line's dated build tag (#152: the newest
+  released line, v2.8.0), never the floating `build:2.8` (#102; `tests/ci_test.sh` refuses one; looper#226's nightly
+  scan moves it within its line; `.github/workflows/gates.yml` still at the 2.6 line's build:20261123-57a6521's digest,
+  it needs `looper:workflows`, PROPOSALS.md); before it the 2.6 line's build:20261126-57a6521, #102;
+  build:20261123-57a6521's digest, #104;
   build:20261123-ef62327, #97: krb5
   1.21.3-5+deb13u2 and Debian's other fixes of that day, whose 159 HIGH advisories in 2.6.13's packages failed the security
   job that morning; 2.6.13, #91; since 2.6.12, #59: rebuilt by tacplus-dev/tacplus#711 with `linux-libc-dev`
