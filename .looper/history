@@ -1,0 +1,1 @@
+- 2026-12-02 looper issue Project VM for tac.plus: one always-on standard machine with a persistent disk, the hub and the project looper on it (replaces the looper VMs, the merger and the check machines) (#157)
