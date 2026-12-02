@@ -690,7 +690,10 @@ the looper's reports and managers get their gates from build jobs in tacplus-dev
   `release-<repo>/<branch>/record`. **Build main now** is no schedule: the trigger's API run on main with
   `{"repo": "<repo>", "release": "main"}`. GitLab refuses a pipeline whose input the file does not declare, so the
   module creates a schedule after the build file (`depends_on`); `release` is declared from looper's b6f80ed on, and
-  `build_ci_commit` is 3515cbe (with tacplus-dev/looper#285's `context` input: a merge request's build sets `looper/gates`, the status the merger trusts; before it fc6e0f1, looper#279's rules fix), whose looper image (main-b7830b3 or later, as its `default.image` names) carries #252's `looper-build`
+  `build_ci_commit` is 3056112 (#151: the looper image main-57daf1e, whose plan skips a release line its main retires
+  in `release-lines.yaml`, tacplus-dev/looper#293; a publish in tacplus's build image with rootless BuildKit on the build
+  runner, `BUILD_BUILDER_IMAGE`, looper#172; a `docker: true` gate set on `BUILD_DIND_TAGS`, looper#290; before it
+  3515cbe, with tacplus-dev/looper#285's `context` input: a merge request's build sets `looper/gates`, the status the merger trusts; before it fc6e0f1, looper#279's rules fix), whose looper image (main-b7830b3 or later, as its `default.image` names) carries #252's `looper-build`
   (tacplus-dev/looper#261).
 - **The release's publish identity**, history: the releases now publish to tacplus-ci's release registry, branches
   (#115) and tags (#148) alike, through providers of this repository's (below, The release registry), and jody1-328023

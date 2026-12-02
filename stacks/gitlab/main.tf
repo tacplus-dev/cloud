@@ -27,7 +27,7 @@ locals {
   cloud   = module.settings.gitlab_project
   secrets = "projects/${module.settings.bootstrap.project}/secrets"
   # The tacplus-dev/looper commit whose ci/build.gitlab-ci.yml files/build.gitlab-ci.yml is (ci/build-ci.sh).
-  build_ci_commit = "3515cbec985babb8c5f774111ab8c7155420f26f"
+  build_ci_commit = "3056112846965b8df22271ae016a280cbe7374ab"
 }
 
 module "gitlab" {

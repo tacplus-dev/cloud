@@ -742,12 +742,6 @@ the looper then marks it `promoted` or `declined` here with the date.
   `plan:ci`'s step and GitLab token, and the `tests/ci_plan_test.sh` fixture with it (`tests/fixtures/ci/`). Why:
   both are no-ops once nothing is left (no state holds the manager, no pool runner is registered), and `plan:ci` then
   needs no GitLab token.
-- **A host-Docker publish without the build pool** (looper, #113, 2026-11-26). What: tacplus-dev/build's
-  `BUILD_DOCKER_TAGS` ("arm64, build-docker", tacplus-dev/looper#172) sent a release's publish to the VM build pool,
-  the one runner with host Docker; #113 removed it, so such a job waits with no runner. Pin `BUILD_BUILDER_IMAGE` to a
-  builder image with rootless BuildKit (tacplus-dev/tacplus#315) so publishes run on the in-cluster build runner, or
-  give them another runner. Why: #112's release builds by branch publish; until then a publish needing host Docker
-  does not run (it did not run since the pool was paused at 0 either).
 - **The network `runners` renamed** (looper, #113, 2026-11-26). What: `looper-vms` (or `ci`) for the network, its
   subnet, router and NAT, when the looper VMs and the reserved machines are next replaced anyway. Why: the name is
   the retired pools'; a rename replaces every VM on it, so it waits for a replacement that happens for its own reason.
