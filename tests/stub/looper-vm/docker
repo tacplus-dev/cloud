@@ -6,7 +6,7 @@
 # STUB_LOOPER_VM/pull-fails holds a number above 0 (one less each time); run exits STUB_LOOPER_VM/exit (0 without it),
 # and with STUB_LOOPER_VM/preempt, first marks the stop as the unit's ExecStop does (a spot preemption's shutdown
 # during the run); a run of the orchestrator's question (bash -c ... needed) exits STUB_LOOPER_VM/needed-exit (1
-# without it), saying so. A pull with DOCKER_CONFIG set writes it to STUB_LOOPER_VM/docker-config.
+# without it), saying so, or saying STUB_LOOPER_VM/needed-line (needed's own line) when it exists. A pull with DOCKER_CONFIG set writes it to STUB_LOOPER_VM/docker-config.
 a="$*"
 echo "docker ${a//$'\n'/ }" >> "$STUB_LOOPER_VM/docker"
 case ${1:-} in
@@ -18,7 +18,7 @@ case ${1:-} in
   run)
     if [[ " $* " == *" bash -c "*" needed "* ]]; then
       n=$(cat "$STUB_LOOPER_VM/needed-exit" 2>/dev/null || echo 1)
-      echo "stub: needed exit $n"
+      cat "$STUB_LOOPER_VM/needed-line" 2>/dev/null || echo "stub: needed exit $n"
       exit "$n"
     fi
     [ -f "$STUB_LOOPER_VM/preempt" ] && bash "$LOOPER_VM_SCRIPT" stop
