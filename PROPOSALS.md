@@ -680,7 +680,8 @@ the looper then marks it `promoted` or `declined` here with the date.
   stops naming what runs (cluster#54).
 - **The GitHub gates' container at the CI image's dated tag** (looper, #102, 2026-11-26). What:
   `.github/workflows/gates.yml`'s `container.image` still names `build:2.6@sha256:72fcd044…` (build:20261123-57a6521's
-  digest) while `build.lock` and `default.image` moved to `build:20261126-57a6521@sha256:cd01058d…` in #102; a person
+  digest) while `build.lock` and `default.image` moved to `build:20261126-57a6521@sha256:cd01058d…` in #102 and to the 2.8
+  line's `build:20261202-7b5a97d@sha256:94122edc…` in #152 (whose issue lacks `looper:workflows`); a person
   (or a credential with the workflows permission) moves it to the same ref, and `tests/ci_test.sh` could check it
   matches `build.lock` too. Why: the looper's credential may not push under `.github/workflows/`, so #102 left it, and
   looper#226's nightly re-pin, which moves every file naming the ref, hits the same refusal here.

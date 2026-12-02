@@ -262,7 +262,8 @@ moves to the first upstream release with the fix (#3):
 - **GitLab Runner and its fleeting plugin are no longer built or scanned here** (#113): the runner manager that ran
   them went with its pools (below, What runs where), and with them their exceptions (GO-2026-6984, the plugin's
   GHSA-q7gw-24fr-5p69).
-- **The CI image is the 2.6 line's build:20261126-57a6521 by digest** (#102; build:2.6's rebuild of 2026-11-26; before it
+- **The CI image is the 2.8 line's build:20261202-7b5a97d by digest** (#152: the pin follows the newest released line,
+  v2.8.0; #102; before it the 2.6 line's build:20261126-57a6521, build:2.6's rebuild of 2026-11-26;
   build:20261123-57a6521, #104; build:20261123-ef62327, #97, from Debian's fixes of that day,
   krb5 1.21.3-5+deb13u2 among them, after 159 HIGH advisories in 2.6.13's packages turned the security job red; 2.6.13, #91;
   2.6.12, #59): its `linux-libc-dev` is 6.12.117-1 (DSA-6628-1: six HIGH kernel
