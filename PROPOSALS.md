@@ -864,18 +864,16 @@ the looper then marks it `promoted` or `declined` here with the date.
   2026-12-01). Done or filed since: the Go and Maven caches (README, The Go and Maven caches; their users
   tacplus-dev/looper#340 and tacplus-dev/cluster#87), the crates.io proxy (#136), the runners' default job image
   (tacplus-dev/cluster#81) and the pipelines' own ghcr.io images (tacplus-dev/cluster#88: GKE's containerd mirror
-  cannot authenticate to Artifact Registry, so the reference is rewritten in the pod instead). Left: the looper VMs'
-  cache disk (below), and whatever the audit's Cloud NAT table shows after those. Why: #134's done-when is both
+  cannot authenticate to Artifact Registry, so the reference is rewritten in the pod instead). Left: whatever the
+  audit's Cloud NAT table shows after those and the looper VMs' cache disk (below, done). Why: #134's done-when is both
   gateways' daily bytes down by an order of magnitude and the bill's NAT line under $5 a day.
-- **The looper VMs keep their cache disk** (looper, #134, 2026-12-01; Jody's item 5). What: the looper VMs' groups
-  become manual standby groups as the check machines' (`reserved-vms.tf`): an idle VM is stopped (`stopInstances`),
-  its boot disk, the cache, kept; the kicker starts it (`startInstances`); a re-pin is a `REFRESH` of a running VM, not
-  a new one. Why: today an idle VM sizes its group to 0, which deletes the VM and its `auto_delete` boot disk, and the
-  kicker's resize to 1 makes a new VM (a new name) on an empty disk, so every start is cold (35 VMs and 327.8 GiB in a
-  day, the hub's baseline audit, 11-29/30); each re-pin replaces it too. Waits on tacplus-dev/looper#339: in manual
-  mode a resize to 1 makes a second VM rather than start the stopped one (the Hyperdisk quota is 500 of 500), so the
-  kicker must start a stopped VM first. Cost: the stopped VM's disks (2 x 200 GB Hyperdisk Balanced) are counted in the
-  quota already; their storage is paid all month rather than while up.
+- **The looper VMs keep their cache disk** (looper, #134, 2026-12-01; Jody's item 5). Done (#134, 2026-12-02): the
+  looper VMs' groups are manual standby groups as the check machines', an idle VM stopped (`stopInstances`) with its
+  boot disk, the kicker starting it (`startInstances`, tacplus-dev/looper#339), a re-pin a `REFRESH`. The cut-over
+  (#157) has since emptied `looper_vms`: the project machine's data disk holds the cache, and these groups are made
+  again only if a looper VM comes back. Left: the audit's Cloud NAT table for `runners` after the cut-over, against the
+  baseline (35 VMs, 327.8 GiB in a day, 11-29/30). Cost, for a looper VM that comes back: its stopped VM's disk is paid
+  all month rather than while up.
 - **The spot pool's churn, measured** (looper, #134, 2026-12-01; the hub's question 2). What: count the build pool's
   node starts and their ends (scale-down, preemption) per day in the audit, from the cluster autoscaler's visibility log
   (its `scaleDown` decisions) once `autoscaler_log` is true (the host's `logging.configWriter`). Why: ~96 spot nodes a
