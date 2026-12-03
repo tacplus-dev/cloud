@@ -874,10 +874,11 @@ run "looper_vms" {
     condition     = google_compute_instance_template.looper_vm["tacplus"].metadata["user-data"] == google_compute_instance_template.looper_vm["small"].metadata["user-data"] && startswith(google_compute_instance_template.looper_vm["tacplus"].metadata["user-data"], "#cloud-config\n") && alltrue([for l in split("\n", trimspace(file("../../modules/projects/ci/files/looper-vm.sh"))) : strcontains(google_compute_instance_template.looper_vm["tacplus"].metadata["user-data"], l)]) && alltrue([for l in ["Restart=on-failure", "TimeoutStopSec=30", "ExecStart=/bin/bash /etc/looper-vm/looper-vm.sh run", "ExecStop=/bin/bash /etc/looper-vm/looper-vm.sh stop", "ExecStopPost=/bin/bash /etc/looper-vm/looper-vm.sh post"] : strcontains(google_compute_instance_template.looper_vm["tacplus"].metadata["user-data"], "      ${l}\n")])
     error_message = "A looper VM's cloud-init is not the one generic script and its unit."
   }
-  # Sized by the kicker and the VM, never by a plan: at 0, replaced with no surge on a template change.
+  # Sized by the kicker and the VM, never by a plan: a manual standby group created at 0, its stopped VM the cache kept
+  # between starts (#134), a running VM refreshed in place on a template change, with no surge.
   assert {
-    condition     = alltrue([for k, g in google_compute_instance_group_manager.looper_vm : g.name == "looper-vm-${k}" && g.base_instance_name == "looper-vm-${k}" && g.zone == "us-central1-b" && g.target_size == 0 && length(g.update_policy) == 1 && g.update_policy[0].type == "PROACTIVE" && g.update_policy[0].minimal_action == "REPLACE" && g.update_policy[0].max_surge_fixed == 0 && g.update_policy[0].max_unavailable_fixed == 1])
-    error_message = "A looper VM's group is not looper-vm-<name> in the stack's zone, at 0, replacing its VM with no surge."
+    condition     = alltrue([for k, g in google_compute_instance_group_manager.looper_vm : g.name == "looper-vm-${k}" && g.base_instance_name == "looper-vm-${k}" && g.zone == "us-central1-b" && g.target_size == 0 && g.target_stopped_size == 0 && length(g.standby_policy) == 1 && g.standby_policy[0].mode == "MANUAL" && length(g.update_policy) == 1 && g.update_policy[0].type == "PROACTIVE" && g.update_policy[0].minimal_action == "REFRESH" && g.update_policy[0].most_disruptive_allowed_action == "REPLACE" && g.update_policy[0].max_surge_fixed == 0 && g.update_policy[0].max_unavailable_fixed == 1])
+    error_message = "A looper VM's group is not looper-vm-<name> in the stack's zone, a manual standby group created at 0 (its stopped VM the cache, #134), refreshing its VM in place with no surge."
   }
   # Each account signs with the reports' key (tacplus-looper), never the manager's; the key's other signers stay.
   assert {

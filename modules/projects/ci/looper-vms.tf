@@ -4,21 +4,22 @@
 # The looper VMs (#108; tacplus-dev/roadmap decisions/looper-build-vms-2026-11-24.md): one looper+builder per
 # project, outside the deployment cluster, each a zonal instance group of 0..1 spot arm64 VMs on stock
 # Container-Optimized OS, started by one generic cloud-init (files/looper-vm-cloud-init.yaml and files/looper-vm.sh,
-# the same for every project; the project, its image and its group are only metadata). The VM is ephemeral, its
-# boot disk only a cache (point 3). No external address (NAT, as the runners), no SSH in any form: no key in its
+# the same for every project; the project, its image and its group are only metadata). Its boot disk is only a cache
+# (point 3), kept while the VM is stopped (#134). No external address (NAT, as the runners), no SSH in any form: no key in its
 # metadata, the project's blocked, no firewall rule targets it (the runners' one SSH rule is tagged runner-worker);
 # break-glass is its logs (roles/logging.logWriter, google-logging-enabled) and its serial console.
 #
 # Each VM runs as its own account, looper-vm-<name>, keyless, which may: write logs; read the secret looper-model-token,
 # and no other; sign with the reports' GitHub App key (looper_vm_app_key, github-apps.tf's local.app_signers, never the
-# manager's); and resize its own group alone (idle, to 0). The kicker (tacplus-dev/looper#241), the looper project's
-# jobs of its environment kicker, may resize the looper VMs' groups alone (to 1 when its project has work). Members are
+# manager's); and stop its own VM through its own group alone (idle). The kicker (tacplus-dev/looper#241), the looper
+# project's jobs of its environment kicker, may start the looper VMs' stopped VMs, or size a group with none to 1, on
+# those groups alone (when its project has work: tacplus-dev/looper#339). Members are
 # written out, not the accounts' computed ones, so that every plan, the first too, names who each grant is to.
 
 locals {
   looper_vm_member = { for k, v in var.looper_vms : k => "serviceAccount:looper-vm-${k}@${google_project.ci.project_id}.iam.gserviceaccount.com" }
   # Each VM's group, by its resource name as IAM's conditions see it (and as the VM's metadata looper-group names it,
-  # which its idle resize calls): the template cannot name the group, which names the template.
+  # which its idle stop calls): the template cannot name the group, which names the template.
   looper_vm_group_prefix = "projects/${google_project.ci.project_id}/zones/${var.zone}/instanceGroupManagers/looper-vm-"
   looper_vm_group        = { for k, v in var.looper_vms : k => "${local.looper_vm_group_prefix}${k}" }
   # The repositories with a VM of their own: an org's shared VM works every other one (decision point 12).
@@ -100,7 +101,7 @@ resource "google_project_iam_custom_role" "looper_vm_resizer" {
   depends_on  = [terraform_data.iam_ready]
 }
 
-# Idle, a VM sizes its own group to 0 (files/looper-vm.sh post): its account's resize is on that group alone.
+# Idle, a VM has its own group stop it (files/looper-vm.sh post): its account's grant is on that group alone.
 resource "google_project_iam_member" "looper_vm_self_stop" {
   for_each = var.looper_vms
   project  = google_project.ci.project_id
@@ -114,7 +115,8 @@ resource "google_project_iam_member" "looper_vm_self_stop" {
   depends_on = [google_service_account.looper_vm]
 }
 
-# The kicker sizes a project's group to 1 when it has work (tacplus-dev/looper#241): on the looper VMs' groups alone.
+# The kicker starts a project's stopped VM, or sizes a group with none to 1, when it has work (tacplus-dev/looper#241,
+# #339): on the looper VMs' groups alone.
 resource "google_project_iam_member" "looper_vm_kicker" {
   count   = length(var.looper_vms) > 0 ? 1 : 0
   project = google_project.ci.project_id
@@ -193,7 +195,8 @@ resource "google_compute_instance_template" "looper_vm" {
   tags         = ["looper-vm"]
   labels       = { managed-by = "tacplus-dev-cloud", looper-vm = each.key }
 
-  # C4A has no pd-* disk: Hyperdisk Balanced. The boot disk is the cache too, deleted with the VM.
+  # C4A has no pd-* disk: Hyperdisk Balanced. The boot disk is the cache too, kept while the VM is stopped, deleted with
+  # the VM.
   disk {
     source_image = var.looper_vm_os_image
     disk_size_gb = each.value.disk_gb
@@ -246,26 +249,37 @@ resource "google_compute_instance_template" "looper_vm" {
   depends_on = [google_artifact_registry_repository_iam_binding.ghcr]
 }
 
-# Sized by the kicker (to 1) and the VM itself (idle, to 0), never by a plan. No instance_lifecycle_policy: a VM its
-# group did not stop (a spot VM reclaimed) is repaired while the group is at 1.
+# 0..1 running, started by the kicker (startInstances; a group with no VM yet, resize to 1: tacplus-dev/looper#339)
+# and stopped by the VM itself (idle, stopInstances), never sized by a plan; as a check machine's (reserved-vms.tf), its
+# stopped VM, a standby the group keeps (manual: only those calls start or stop it), is its cache between starts, its
+# images and modules kept. A re-pin refreshes a running VM's metadata in place: the script reads looper-image again at
+# its next run; a stopped VM is refreshed when it is started. A change metadata cannot carry (its OS image, machine
+# type or disk) still replaces it. Before #134 an idle VM sized its group to 0, which deleted the VM and its boot disk,
+# and each re-pin replaced it: every start was cold, its images and modules fetched again through the NAT (35 VMs and
+# 327.8 GiB in a day, the audit of 11-29/30). No instance_lifecycle_policy: a VM its group did not stop (a spot VM
+# reclaimed) is repaired while the group is at 1.
 resource "google_compute_instance_group_manager" "looper_vm" {
-  for_each           = var.looper_vms
-  project            = google_project.ci.project_id
-  name               = "looper-vm-${each.key}"
-  zone               = var.zone
-  base_instance_name = "looper-vm-${each.key}"
-  target_size        = 0
+  for_each            = var.looper_vms
+  project             = google_project.ci.project_id
+  name                = "looper-vm-${each.key}"
+  zone                = var.zone
+  base_instance_name  = "looper-vm-${each.key}"
+  target_size         = 0
+  target_stopped_size = 0
+  standby_policy {
+    mode = "MANUAL"
+  }
   version {
     instance_template = google_compute_instance_template.looper_vm[each.key].self_link_unique
   }
-  # As the runner pools' (#29): a template change replaces the VM, with no surge.
   update_policy {
-    type                  = "PROACTIVE"
-    minimal_action        = "REPLACE"
-    max_surge_fixed       = 0
-    max_unavailable_fixed = 1
+    type                           = "PROACTIVE"
+    minimal_action                 = "REFRESH"
+    most_disruptive_allowed_action = "REPLACE"
+    max_surge_fixed                = 0
+    max_unavailable_fixed          = 1
   }
   lifecycle {
-    ignore_changes = [target_size]
+    ignore_changes = [target_size, target_stopped_size]
   }
 }

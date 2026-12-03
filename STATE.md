@@ -417,9 +417,12 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   told to the container as `LOOPER_GOPROXY`, `LOOPER_MAVEN_MIRROR`, `LOOPER_PACKAGE_READER`); in dev by the pods of the
   namespace `ci` (Workload Identity's principal set). **Waiting on:** their users (tacplus-dev/looper#340,
   tacplus-dev/cluster#87); the pipelines' own ghcr.io images in the pods (tacplus-dev/cluster#88; GKE's containerd
-  mirror cannot authenticate to Artifact Registry); and **the looper VMs' cache disk**, which does not hold because
-  an idle VM sizes its group to 0, deleting the VM and its boot disk (every start cold; PROPOSALS.md): the groups
-  become manual standby groups once the kicker starts a stopped VM (tacplus-dev/looper#339). The budget alert is
+  mirror cannot authenticate to Artifact Registry). **The looper VMs' cache disk** (Jody's item 5): an idle VM sized
+  its group to 0, deleting the VM and its boot disk, so every start was cold; since #134's third change a looper VM's
+  group is a manual standby group, an idle VM stopped (`stopInstances`) with its disk, the kicker starting it
+  (tacplus-dev/looper#339), a re-pin a `REFRESH`. The cut-over (#157) has emptied `looper_vms`, so no group is made
+  today: the project machine's data disk is the cache instead. Not verified: a stopped spot looper VM started by the
+  kicker on its kept disk. The budget alert is
   the host's. Not verified against real GCP: the remote repositories' creation (Go's upstream as
   `common_repository`), a COS VM's pull through `docker-credential-gcr`, a token of `package-reader` or of a pod
   reading the Go and Maven caches. #134's done-when (both gateways' bytes down tenfold, NAT under $5 a day) is
