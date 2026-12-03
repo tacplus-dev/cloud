@@ -658,14 +658,15 @@ the looper's reports and managers get their gates from build jobs in tacplus-dev
   reads the release records (`release-<repo>/main/record`, `release-tacplus/main/record`, build's generic packages)
   with its own `JOB-TOKEN`. One entry per project, not the whole list: an entry the hub made by hand stays. The job's
   user must also be at least a Reporter of build (above, Memberships).
-- **`BUILD_SEATRIALS_TRIGGER_TOKEN`** (#117; tacplus-dev/looper#262), once tacplus-dev/fleet-seatrials#82 is live:
-  `build.downstream_triggers`, a pipeline trigger of the project it starts (fleet-seatrials), owned, as build's own, by
+- **`BUILD_SEATRIALS_TRIGGER_TOKEN`** (#117; tacplus-dev/looper#262, tacplus-dev/fleet-seatrials#82):
+  `build.downstream_triggers`'s `seatrials`, a pipeline trigger of the project it starts (fleet-seatrials), owned, as build's own, by
   this pipeline's token user, and rotated as build's own (its `rotate_by`). Its token is build's protected, masked
   variable, scoped to one environment, `seatrials-trigger`, a protected environment of build (Maintainers deploy): main's
   `release-report` alone declares it (`environment: {name: seatrials-trigger, action: access}`) and starts seatrials'
   pipeline after a main record moves; no other job of build receives it, the gates job, which runs a repository's own
-  code, least of all. The module refuses a downstream trigger scoped `*` or not at all. Until it is there,
-  `release-report` logs "seatrials not started" and dev waits for its daily schedule.
+  code, least of all. The module refuses a downstream trigger scoped `*` or not at all. Without the token,
+  `release-report` logs "seatrials not started" and dev waits for its daily schedule; with it, until
+  fleet-seatrials#82 is live, a triggered pipeline deploys from source, as its schedule does.
 - **Its rotation**, every 90 days: the trigger's `rotate_by` in `stacks/gitlab/main.tf` is a date in the commit, never
   computed (the plan is the commit's alone). The drift job's expiry check (`ci/expiry.sh`) reports it from 30 days
   before; a commit of a date 90 days later replaces the trigger: the new one is made and becomes the variable's
