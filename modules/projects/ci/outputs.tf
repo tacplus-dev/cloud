@@ -47,7 +47,7 @@ output "admiral" {
 }
 
 output "looper_vms" {
-  description = "Each looper VM's group (#108), by repository: its name and zone, which the kicker resizes, and its account's email."
+  description = "Each looper VM's group (#108), by repository: its name and zone, whose stopped VM the kicker starts (or sizes the group to 1 when it has none), and its account's email."
   value       = { for k, g in google_compute_instance_group_manager.looper_vm : k => { group = g.name, zone = g.zone, service_account = google_service_account.looper_vm[k].email } }
 }
 
