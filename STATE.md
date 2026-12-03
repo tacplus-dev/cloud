@@ -432,10 +432,10 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   by `files/looper-vm.sh` (formatted only when it holds no filesystem; no disk or no mount, nothing starts). Its
   account writes logs, reads the model token, may become `hub-audit`, and signs with the merger's key: the merger
   key's one-machine rule is relaxed for the project role alone, deliberately. `ci/policy.sh` checks the unknown image
-  of the boot disk alone now. **Its image is empty**, so `apply:ci` makes its account and grants but no VM and no data
-  disk: the quotas hold it only once the looper VMs and `check-tacplus` are gone. **Left:** the cut-over, one settings
-  change on the hub's word (the project machine's image set, `looper_vms` emptied, `merger` and both checks removed),
-  after which `apply:ci` makes the disk and the VM; and the looper image's `looper-vm project` (looper#373) and
+  of the boot disk alone now. **The cut-over's first change is in** (the hub, on Jody's go, 2026-12-02): `looper_vms`
+  emptied, `merger` and both checks removed, so `apply:ci` deletes the looper VMs' groups, the check machines' and the
+  merger's, their accounts and grants. **Its image is still empty**: no VM and no data disk yet. **Left:** the second
+  change, the project machine's image set, after which `apply:ci` makes the disk and the VM; and the looper image's `looper-vm project` (looper#373) and
   `looper-vm hub` (looper#376), without which the VM's units fail and restart. Not seen live: the data disk's
   mount on COS, a replacement keeping it, Remote Control unattended. Tested with the ci stack's plan tests (the
   settings' cut-over quota), `tests/looper_vm_test.sh` and `tests/policy_test.sh`.

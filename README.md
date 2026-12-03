@@ -1339,11 +1339,14 @@ one-machine rule relaxed for the project machine alone, until a dedicated identi
 the release. Its container is given the merger's settings (`LOOPER_MERGER_*`, `LOOPER_ORG`), so `looper-token mint
 merger` signs as it.
 
-Its image stays empty, and so it has no VM and no data disk, until the cut-over: tacplus-ci's quotas (no raise, Jody,
-2026-11-30) hold its 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400) and
-`check-tacplus` (8 and 100) are gone. The cut-over is one change of `modules/settings`, on the hub's word: the project
-machine's image set (its own output, `project_vm`, which the ci stack adds to `reserved_vms`), `looper_vms` emptied, and `merger`, `check-tacplus` and `check-tacplus-dev` removed (the kick is the
-merger's, and goes with it). The settings' test checks that the project machine alone fits the quotas.
+The cut-over (Jody's go, 2026-12-02) is two changes of `modules/settings`, each applied by itself, because tacplus-ci's
+quotas hold the project machine's 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400)
+and `check-tacplus` (8 and 100) are gone, and an apply that removed them and made the data disk at once could fail
+QUOTA_EXCEEDED. First, `looper_vms` emptied and `merger`, `check-tacplus` and `check-tacplus-dev` removed (the kick is
+the merger's, and went with it), the project machine (its own output, `project_vm`, which the ci stack adds to
+`reserved_vms`) still without an image, so no VM and no data disk. Then its image set: `apply:ci` makes `project-data`
+and the VM. The settings' test checks that the project machine alone fits the quotas. It is sized c4a-standard-32 once
+the C4A quota is 32 (#161).
 
 ## Certificates
 

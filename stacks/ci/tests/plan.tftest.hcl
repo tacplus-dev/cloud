@@ -96,8 +96,8 @@ run "stack" {
   }
   # The pull-through cache of ghcr.io (#134): its address, and the VMs' accounts, written out, as its readers.
   assert {
-    condition     = output.ghcr_cache.mirror == "us-central1-docker.pkg.dev/tacplus-ci/ghcr" && toset(output.ghcr_cache.readers) == toset([for k in ["check-tacplus", "check-tacplus-dev", "looper-vm-tacplus", "looper-vm-tacplus-dev", "merger", "project"] : "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"])
-    error_message = "The stack does not give the ghcr.io cache us-central1-docker.pkg.dev/tacplus-ci/ghcr, read by the looper VMs and the reserved machines."
+    condition     = output.ghcr_cache.mirror == "us-central1-docker.pkg.dev/tacplus-ci/ghcr" && toset(output.ghcr_cache.readers) == toset([for k in ["project"] : "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"])
+    error_message = "The stack does not give the ghcr.io cache us-central1-docker.pkg.dev/tacplus-ci/ghcr, read by the project machine alone (no looper VM, check machine or merger since the cut-over, #157)."
   }
   # The Go and Maven caches (#134): their URLs, and the account whose tokens read them.
   assert {
@@ -109,16 +109,15 @@ run "stack" {
     condition     = output.crates_cache == "sparse+https://crates-333.us-central1.run.app/index/"
     error_message = "The stack does not give the crates.io proxy's registry URL, sparse+<its run.app URL>/index/."
   }
-  # The looper VMs (#108): tacplus's group, which the kicker resizes, and its account.
+  # The looper VMs (#108): none since the cut-over (#157), so no group for a kicker to resize.
   assert {
-    # The accounts' emails are the override's below, one for every VM: the module's run checks each its own.
-    condition     = { for k, g in output.looper_vms : k => [g.group, g.zone] } == { tacplus = ["looper-vm-tacplus", "us-central1-b"], tacplus-dev = ["looper-vm-tacplus-dev", "us-central1-b"] } && output.looper_vms.tacplus.service_account == "looper-vm-tacplus@tacplus-ci.iam.gserviceaccount.com"
-    error_message = "The stack does not give tacplus's and the org's looper VM groups (looper-vm-tacplus, looper-vm-tacplus-dev) in us-central1-b and its account."
+    condition     = length(output.looper_vms) == 0
+    error_message = "The stack still gives a looper VM's group: the cut-over (#157) removed them all."
   }
-  # The reserved machines (#111): tacplus's rolling check, the org's, and the merger's.
+  # The reserved machines (#111): the project machine's group alone since the cut-over (#157).
   assert {
-    condition     = { for k, g in output.reserved_vms : k => [g.group, g.zone] } == { check-tacplus = ["check-tacplus", "us-central1-b"], check-tacplus-dev = ["check-tacplus-dev", "us-central1-b"], merger = ["merger", "us-central1-b"], project = ["project", "us-central1-b"] }
-    error_message = "The stack does not give the reserved machines' groups (check-tacplus, check-tacplus-dev, merger, project) in us-central1-b."
+    condition     = { for k, g in output.reserved_vms : k => [g.group, g.zone] } == { project = ["project", "us-central1-b"] }
+    error_message = "The stack does not give the project machine's group alone (project, in us-central1-b): a check machine's or the merger's is still there, or the project machine's is not."
   }
   override_resource {
     target = module.ci.google_service_account.looper_vm
@@ -178,8 +177,8 @@ run "settings" {
     condition     = output.ci_disks == { hyperdisk_balanced_quota_gb = 500, ssd_total_quota_gb = 500 } && sum(concat([for v in values(output.looper_vms) : v.disk_gb], [for v in values(merge(output.reserved_vms, output.project_vm)) : v.image == "" || !startswith(v.machine_type, "c4a-") ? 0 : v.disk_gb + try(v.data_gb, 0)])) <= output.ci_disks.hyperdisk_balanced_quota_gb && sum([for v in values(merge(output.reserved_vms, output.project_vm)) : v.image == "" || !startswith(v.machine_type, "t2a-") ? 0 : v.disk_gb + try(v.data_gb, 0)]) <= output.ci_disks.ssd_total_quota_gb
     error_message = "The looper VMs' and the reserved machines' (with an image) disks need more GB than tacplus-ci's Hyperdisk Balanced (500) or SSD_TOTAL_GB (500) quota in us-central1."
   }
-  # The cut-over (#157): the project machine alone, with an image, fits the C4A CPUs and the Hyperdisk Balanced GB once
-  # the looper VMs and the check and merger machines are gone, as one change removes them.
+  # The cut-over (#157): the project machine alone, with an image, fits the C4A CPUs and the Hyperdisk Balanced GB now
+  # that the looper VMs and the check and merger machines are gone.
   assert {
     condition     = length([for v in values(merge(output.reserved_vms, output.project_vm)) : v if v.role == "project"]) == 1 && alltrue([for v in values(merge(output.reserved_vms, output.project_vm)) : tonumber(regex("^c4a-standard-([0-9]+)$", v.machine_type)[0]) <= output.ci_cpus.c4a_quota && v.disk_gb + try(v.data_gb, 0) <= output.ci_disks.hyperdisk_balanced_quota_gb if v.role == "project"])
     error_message = "The project machine alone needs more C4A CPUs (24) or Hyperdisk Balanced GB (500) than tacplus-ci has."
@@ -212,19 +211,16 @@ run "settings" {
     condition     = output.github_apps.key_ring == "looper" && output.github_apps.pool == "gitlab-loopers" && output.github_apps.looper == { project = "tacplus-dev/looper", project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" } && output.github_apps.namespace == { path = "tacplus-dev", id = "145863835", wif_provider = "gitlab-com" }
     error_message = "The apps' federation is not tacplus-dev/looper's main (88136765) and tacplus-dev's namespace (145863835), in the pool gitlab-loopers."
   }
-  # The looper VMs (#108; decisions/looper-build-vms-2026-11-24.md): tacplus first, the pilot, a spot c4a-standard-8
-  # with a 200 GB cache disk, with no image until tacplus-dev/looper#239 publishes it (its group stays at 0).
+  # The looper VMs (#108; decisions/looper-build-vms-2026-11-24.md): none since the cut-over to the project machine (#157).
   assert {
-    condition     = output.looper_vms == { tacplus = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:6bcefddd0084d034aaee972500a2fa5e36b1f147bb030b363d9ce15c15ed9b24" }, tacplus-dev = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:6bcefddd0084d034aaee972500a2fa5e36b1f147bb030b363d9ce15c15ed9b24", org = "tacplus-dev" } }
-    error_message = "The looper VMs are not tacplus's alone, a spot c4a-standard-8 with 200 GB and no image yet."
+    condition     = length(output.looper_vms) == 0
+    error_message = "A looper VM is back in the settings: the cut-over (#157) removed tacplus's and tacplus-dev's."
   }
-  # The reserved machines (#111; decisions/agentic-dev-flow-2026-11-25.md, the panel's 4, 5 and 8, Jody's yes of
-  # 2026-11-25): tacplus's rolling check (C4A, 8 CPUs until the full gates are measured on it), the org's and the
-  # merger's small machine (T2A), none spot, on the looper image of main-c0d53ba (tacplus-dev/looper#249, #251), each
-  # signing as tacplus-manager until tacplus-check and tacplus-merger exist (the hub, for Jody, 2026-11-25).
+  # The reserved machines (#111; decisions/agentic-dev-flow-2026-11-25.md): none here since the cut-over (#157), which
+  # removed the rolling checks' machines and the merger's; the project machine is its own output, below.
   assert {
-    condition     = output.reserved_vms == { check-tacplus = { role = "check", repo = "tacplus", machine_type = "c4a-standard-8", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:6bcefddd0084d034aaee972500a2fa5e36b1f147bb030b363d9ce15c15ed9b24", key = "tacplus-check" }, check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:6bcefddd0084d034aaee972500a2fa5e36b1f147bb030b363d9ce15c15ed9b24", key = "tacplus-check" }, merger = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:6bcefddd0084d034aaee972500a2fa5e36b1f147bb030b363d9ce15c15ed9b24", key = "tacplus-merger" } }
-    error_message = "The reserved machines are not tacplus's check (c4a-standard-8 until measured, 100 GB), the org's (t2a-standard-4, 100 GB) and the merger's (t2a-standard-1, 30 GB), on main-c0d53ba's looper image, signing as tacplus-manager."
+    condition     = length(output.reserved_vms) == 0
+    error_message = "A check machine or the merger's is back in the settings: the cut-over (#157) removed check-tacplus, check-tacplus-dev and merger."
   }
   # The project machine (#157): c4a-standard-16 on demand, a 30 GB boot disk and a 300 GB data disk, as tacplus-merger,
   # no image until the cut-over (its own output, which the ci stack adds to the reserved machines).
