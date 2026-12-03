@@ -1,11 +1,13 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by the looper (#148).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by the looper (#152).
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
-  `ghcr.io/tacplus-dev/tacplus/build:20261126-57a6521` by digest, the 2.6 line's dated build tag, never the floating
-  `build:2.6` (#102; `tests/ci_test.sh` refuses one; looper#226's nightly scan moves it; `.github/workflows/gates.yml`
-  still at build:20261123-57a6521's digest, PROPOSALS.md); before it build:20261123-57a6521's digest, #104;
+  `ghcr.io/tacplus-dev/tacplus/build:20261202-7b5a97d` by digest, the 2.8 line's dated build tag (#152: the newest
+  released line, v2.8.0), never the floating `build:2.8` (#102; `tests/ci_test.sh` refuses one; looper#226's nightly
+  scan moves it within its line; `.github/workflows/gates.yml` still at the 2.6 line's build:20261123-57a6521's digest,
+  it needs `looper:workflows`, PROPOSALS.md); before it the 2.6 line's build:20261126-57a6521, #102;
+  build:20261123-57a6521's digest, #104;
   build:20261123-ef62327, #97: krb5
   1.21.3-5+deb13u2 and Debian's other fixes of that day, whose 159 HIGH advisories in 2.6.13's packages failed the security
   job that morning; 2.6.13, #91; since 2.6.12, #59: rebuilt by tacplus-dev/tacplus#711 with `linux-libc-dev`
@@ -393,6 +395,13 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   in tacplus-ci's Cloud Logging, which no looper reads; the new lines will say), and so whether tacplus main gets a
   verdict within a gate's time of a merge once this is applied. A stopped VM keeps its template until it runs
   (PROPOSALS.md).
+  **Since #153:** on 2026-12-02 check-tacplus ran idle from 08:25Z (018a94c's apply) through three unchecked tacplus
+  merges, the kick logging `running:` and leaving it. The kick now restarts a running check machine whose `needed`
+  line says the check is down, lost, or none started in `LOOPER_VM_STALL` (10 minutes) of main's wait
+  (`stopInstances` polled to `DONE`, then `startInstances`, at most once in that bound of its last start or restart).
+  Tested against the stubs. **Not yet:** `needed --alarm` (one issue filed when the check is down or lost), which the
+  looper image refuses until a re-pin with tacplus-dev/looper#365; why the machine was idle (its kick lines, readable
+  once looper#365's `looper-vm kick-lines` is on the machines).
 - **The ghcr.io caches, off the NAT (#134; Jody, 2026-11-30: Cloud NAT's data processing 40% of the bill):** in
   `tacplus-ci` and `tacplus-dev` an Artifact Registry remote repository `ghcr` of `https://ghcr.io` (anonymous: the
   images pulled are public), its cached versions deleted after 14 days, read by the VMs' accounts (ci) and `gke-nodes`
@@ -415,6 +424,21 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by th
   `common_repository`), a COS VM's pull through `docker-credential-gcr`, a token of `package-reader` or of a pod
   reading the Go and Maven caches. #134's done-when (both gateways' bytes down tenfold, NAT under $5 a day) is
   measured after those land.
+- **The project machine, dormant until the cut-over (#157; decisions/project-looper-2026-12-02.md, Jody 2026-12-02):**
+  a reserved machine of role `project` (`modules/settings`' `project_vm`: c4a-standard-16, on demand, 30 GB boot disk and
+  a 300 GB persistent data disk `project-data`, signing as `tacplus-merger`), which replaces the looper VMs, the merger
+  and both check machines. It runs `looper-vm project --org tacplus-dev` with the socket (tacplus-dev/looper#373) and
+  the hub beside it (`looper-hub.service`, `looper-vm hub`, tacplus-dev/looper#376), its cache the data disk, mounted
+  by `files/looper-vm.sh` (formatted only when it holds no filesystem; no disk or no mount, nothing starts). Its
+  account writes logs, reads the model token, may become `hub-audit`, and signs with the merger's key: the merger
+  key's one-machine rule is relaxed for the project role alone, deliberately. `ci/policy.sh` checks the unknown image
+  of the boot disk alone now. **The cut-over's first change is in** (the hub, on Jody's go, 2026-12-02): `looper_vms`
+  emptied, `merger` and both checks removed, so `apply:ci` deletes the looper VMs' groups, the check machines' and the
+  merger's, their accounts and grants. **Its image is still empty**: no VM and no data disk yet. **Left:** the second
+  change, the project machine's image set, after which `apply:ci` makes the disk and the VM; and the looper image's `looper-vm project` (looper#373) and
+  `looper-vm hub` (looper#376), without which the VM's units fail and restart. Not seen live: the data disk's
+  mount on COS, a replacement keeping it, Remote Control unattended. Tested with the ci stack's plan tests (the
+  settings' cut-over quota), `tests/looper_vm_test.sh` and `tests/policy_test.sh`.
 - **The crates.io proxy, off the NAT (#136; Jody, 2026-11-30: "for Rust, we just run our own"):** in `tacplus-ci` and
   `tacplus-dev` a Cloud Run service `crates` (`modules/crates-cache`) of the official nginx image by digest
   (`nginx:1.31.10-alpine`, `modules/settings` `crates_cache`), a Cargo sparse registry: the index passed to

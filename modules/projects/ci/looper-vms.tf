@@ -27,6 +27,8 @@ locals {
   looper_vm_kicker = "${local.app_pool}/attribute.role/${local.apps.looper.project_id}:${local.apps.looper.ref}:true:kicker"
   # The plan (looper-dispatch plan, environment looper-plan) asks the same of a VM project before it plans its reports.
   looper_vm_plan = "${local.app_pool}/attribute.role/${local.apps.looper.project_id}:${local.apps.looper.ref}:true:looper-plan"
+  # Who reads the model token: each looper VM's account, and each project machine's (#157, reserved-vms.tf).
+  model_token_readers = concat([for k in sort(keys(var.looper_vms)) : local.looper_vm_member[k]], [for k in sort(keys(local.reserved_vm_project)) : local.reserved_vm_member[k]])
 }
 
 resource "google_service_account" "looper_vm" {
@@ -65,20 +67,20 @@ resource "google_secret_manager_secret" "looper_model_token" {
   depends_on = [terraform_data.iam_ready]
 }
 
-# Authoritative: the looper VMs' accounts alone read it; a grant added by hand is drift.
+# Authoritative: the looper VMs' accounts and the project machine's alone read it; a grant added by hand is drift.
 resource "google_secret_manager_secret_iam_binding" "looper_model_token" {
-  count      = length(var.looper_vms) > 0 ? 1 : 0
+  count      = length(local.model_token_readers) > 0 ? 1 : 0
   project    = google_project.ci.project_id
   secret_id  = google_secret_manager_secret.looper_model_token.secret_id
   role       = "roles/secretmanager.secretAccessor"
-  members    = [for k in sort(keys(var.looper_vms)) : local.looper_vm_member[k]]
-  depends_on = [google_service_account.looper_vm]
+  members    = local.model_token_readers
+  depends_on = [google_service_account.looper_vm, google_service_account.reserved_vm]
 }
 
 # The one adder (#108): the looper project's protected main, environment looper-vm-secret, federated through the
 # loopers pool (the attribute role, as the app keys' signers). Authoritative: nobody else adds a version.
 resource "google_secret_manager_secret_iam_binding" "looper_model_token_adder" {
-  count      = length(var.looper_vms) > 0 ? 1 : 0
+  count      = length(local.model_token_readers) > 0 ? 1 : 0
   project    = google_project.ci.project_id
   secret_id  = google_secret_manager_secret.looper_model_token.secret_id
   role       = "roles/secretmanager.secretVersionAdder"

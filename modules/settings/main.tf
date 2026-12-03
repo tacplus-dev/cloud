@@ -403,37 +403,39 @@ output "cos_arm64_image" {
 }
 
 # The looper VMs of the ci project (#108; tacplus-dev/roadmap decisions/looper-build-vms-2026-11-24.md), by
-# tacplus-dev repository: tacplus first, the pilot, on its own; tacplus-dev, the org's shared VM (decision point 12,
-# Jody 2026-11-25), every other tacplus-dev repository (a repository given its own entry leaves it). Each project's
-# spec will come from its own looper.yaml (tacplus-dev/looper#240) and is right-sized from measured use (point 9);
-# until then it is here. image is the looper-vm image by digest: the looper image (looper-vm is in it).
+# tacplus-dev repository: none since the cut-over to the project machine (#157; decisions/project-looper-2026-12-02.md,
+# Jody 2026-12-02), which removed tacplus's (the pilot) and tacplus-dev's, the org's shared VM (each a spot
+# c4a-standard-8 with a 200 GB cache disk). The module's looper-VM code stays until it is cut (PROPOSALS.md, "The dead
+# code after the project machine's cut-over").
 output "looper_vms" {
-  description = "The looper VMs (the ci module's looper_vms): per repository, its machine type (C4A), its Hyperdisk Balanced disk in GB, spot or not, and its image by digest (empty: none yet)."
-  value = {
-    tacplus     = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:cb4a7b33c562f919acf8fb5b0f946cf4c2e698571488634c4f65831d34a01611" }
-    tacplus-dev = { machine_type = "c4a-standard-8", disk_gb = 200, spot = true, image = "ghcr.io/tacplus-dev/looper@sha256:cb4a7b33c562f919acf8fb5b0f946cf4c2e698571488634c4f65831d34a01611", org = "tacplus-dev" }
-  }
+  description = "The looper VMs (the ci module's looper_vms): per repository, its machine type (C4A), its Hyperdisk Balanced disk in GB, spot or not, and its image by digest (empty: none yet). None since the cut-over (#157)."
+  value       = {}
 }
 
-# The reserved machines of the ci project (#111; tacplus-dev/roadmap decisions/agentic-dev-flow-2026-11-25.md, the
-# panel's items 4, 5 and 8; capacity approved by Jody 2026-11-25, "go with what you all agreed with"), by name: the
-# rolling check of main for tacplus, the heavy project, and one for the org's other repositories, each running only
-# while there is something to check (its VM stopped otherwise, its disk kept: Jody, 2026-11-25); and the merger's small
-# always-on machine, for every org repository, which starts them. On demand, never spot; none is a looper VM (no model
-# token, not the reports' key, no kicker) nor the GitLab build project; each its own cache (its boot disk). Sized by
-# the quotas, none raised (Jody, 2026-11-25: "why do we need a CPU quota request??"; ci_cpus, ci_disks): tacplus's
-# check on C4A, 8 CPUs until the full gates are measured on it (tacplus-dev/looper#249 posts the peaks), the org's
-# check and the merger on T2A (pd-balanced), outside the C4A and Hyperdisk Balanced limits the looper VMs fill. image
-# is the looper image by digest: main-dbc1f88 (the merger no longer holds every merge request of a repository whose main has a revert, tacplus-dev/looper#350; the org check works repositories in parallel, #348; before it main-665ce07: builds pull images through the ghcr.io cache and crates through the crates.io proxy, tacplus-dev/looper#307, #310; before it main-3056112: the merger merges pull requests into release branches, tacplus-dev/looper#317; before it main-d80c9ff: looper-check says when tacplus's rolling check is down or lost, tacplus-dev/looper#331; before it main-35e15d4: the merger's pass survives a refused send-back, tacplus-dev/looper#314; before it main-4cb4c27: scan once #309, managers retired #273, lister #304, ROADMAP from main #326; before it main-844bcbf, looper#305; before it main-3dbd52f, looper#300; before it main-9b36fe2, main-c0d53ba, the first with looper-vm check and merger (tacplus-dev/looper#249,
-# #251; image.yml run 45964797642). key is the GitHub App key its account signs with: the checks' tacplus-check, the merger's
-# tacplus-merger (Jody made both and imported their keys, 2026-11-28; tacplus-manager until then); the ci stack gives
-# each its app's IDs (github_apps).
+# The reserved machines of the ci project (#111; tacplus-dev/roadmap decisions/agentic-dev-flow-2026-11-25.md), by name:
+# none here since the cut-over to the project machine (#157; decisions/project-looper-2026-12-02.md, Jody 2026-12-02),
+# which removed the rolling checks' machines (check-tacplus, a c4a-standard-8 with 100 GB; check-tacplus-dev, a
+# t2a-standard-4 with 100 GB) and the merger's (a t2a-standard-1 with 30 GB), and with the merger its kick of the check
+# machines. The project machine is its own output, project_vm, which the ci stack adds to these. The GitHub App keys
+# tacplus-check and tacplus-merger stay (Jody made both and imported their keys, 2026-11-28): the project machine signs
+# with tacplus-merger; tacplus-check has no signer now.
 output "reserved_vms" {
-  description = "The reserved machines (the ci module's reserved_vms): per name, its role (check, the rolling check of main; merger, the merger), the tacplus-dev repository (repo) or org (org) it serves, its machine type (C4A, on Hyperdisk Balanced, or T2A, on pd-balanced), its disk in GB, its image by digest (empty: none yet, and no VM), and its GitHub App key."
+  description = "The reserved machines (the ci module's reserved_vms): per name, its role (check, the rolling check of main; merger, the merger), the tacplus-dev repository (repo) or org (org) it serves, its machine type (C4A, on Hyperdisk Balanced, or T2A, on pd-balanced), its disk in GB, its image by digest (empty: none yet, and no VM), and its GitHub App key. None since the cut-over (#157): the project machine is project_vm."
+  value       = {}
+}
+
+# project (#157; tacplus-dev/roadmap decisions/project-looper-2026-12-02.md, Jody 2026-12-02): tac.plus's one machine,
+# the project looper and the hub, which replaced the looper VMs, the merger and both check machines. c4a-standard-16,
+# on demand, a 30 GB boot disk and a 300 GB persistent data disk (data_gb, its cache and state), signing as
+# tacplus-merger ("Reuse for now"), right-sized from measured use afterwards (c4a-standard-32 once tacplus-ci's C4A
+# quota is 32: Jody's yes of 2026-12-02, the decision's addendum; #161). The cut-over is two changes, so that no apply
+# makes the project machine's disk and VM while the old machines' still count against the quotas (ci_cpus, ci_disks):
+# first looper_vms emptied and merger, check-tacplus and check-tacplus-dev removed (the kick, the merger's, went with
+# it), the project machine still without an image, so no VM and no data disk; then its image set.
+output "project_vm" {
+  description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
   value = {
-    check-tacplus     = { role = "check", repo = "tacplus", machine_type = "c4a-standard-8", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:cb4a7b33c562f919acf8fb5b0f946cf4c2e698571488634c4f65831d34a01611", key = "tacplus-check" }
-    check-tacplus-dev = { role = "check", org = "tacplus-dev", machine_type = "t2a-standard-4", disk_gb = 100, image = "ghcr.io/tacplus-dev/looper@sha256:cb4a7b33c562f919acf8fb5b0f946cf4c2e698571488634c4f65831d34a01611", key = "tacplus-check" }
-    merger            = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:cb4a7b33c562f919acf8fb5b0f946cf4c2e698571488634c4f65831d34a01611", key = "tacplus-merger" }
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger" }
   }
 }
 
@@ -443,11 +445,10 @@ output "ci_cpus" {
     region's C4A family limit (24, the audit's Quotas table); and t2a_quota, the region's T2A_CPUS (24, the audit's
     Quotas table, unused since the runner pools went, #113). A raise is a request to Google, then this line. The ci
     stack's test refuses VMs that need more CPUs than any of them at their peak: a VM over it fails QUOTA_EXCEEDED, as
-    the build pool's second did on 2026-11-13. The looper VMs (0..1 each), 8 + 8 = 16 C4A CPUs (Jody, 2026-11-26), and
-    the reserved machines (#111) with an image: check-tacplus's 8 more (24 of 24 C4A), the org's check's 4 and the
-    merger's 1 on T2A (5 of 24): 29 of 32 in all. No quota is raised for them (Jody, 2026-11-25: "why do we need a CPU
-    quota request??"): the limits are met by sizing (check-tacplus is 8 CPUs until a measurement of the full gates on
-    it says it needs more).
+    the build pool's second did on 2026-11-13. Until the cut-over (#157) the looper VMs (8 + 8 C4A CPUs),
+    check-tacplus (8 more: 24 of 24 C4A), the org's check (4) and the merger (1) on T2A filled 29 of 32. Since it, the
+    project machine alone, with an image: 16 of 24 C4A, 16 of 32 in all, none on T2A. A c4a-standard-32 needs the C4A
+    limit raised to 32 first (Jody's yes, 2026-12-02; #161), and is then 32 of 32 in all.
   EOT
   value = {
     quota     = 32
@@ -462,9 +463,10 @@ output "ci_disks" {
     is a request to Google, then this line): hyperdisk_balanced_quota_gb (500), which every C4A VM's boot disk counts
     against, and ssd_total_quota_gb (SSD_TOTAL_GB, 500, unused since the runner pools and their manager went), which a
     T2A VM's pd-balanced boot disk does. The ci stack's test refuses VMs whose disks need more GB than either: a VM over
-    it fails QUOTA_EXCEEDED and never comes. Today: the looper VMs 200 + 200 = 400 of 500 Hyperdisk Balanced; the
-    reserved machines (#111) with an image, check-tacplus's 100 more (500 of 500), the org's check's 100 and the
-    merger's 30 of pd-balanced (130 of 500). A stopped check machine keeps its disk, so each counts all the time.
+    it fails QUOTA_EXCEEDED and never comes. Until the cut-over (#157) the looper VMs (200 + 200) and
+    check-tacplus (100) filled 500 of 500 Hyperdisk Balanced, and the org's check (100) and the merger (30) 130 of 500
+    pd-balanced. Since it, the project machine alone, with an image: its 30 GB boot disk and its 300 GB data disk, 330
+    of 500 Hyperdisk Balanced, none of pd-balanced.
   EOT
   value = {
     hyperdisk_balanced_quota_gb = 500

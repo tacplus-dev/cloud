@@ -262,7 +262,8 @@ moves to the first upstream release with the fix (#3):
 - **GitLab Runner and its fleeting plugin are no longer built or scanned here** (#113): the runner manager that ran
   them went with its pools (below, What runs where), and with them their exceptions (GO-2026-6984, the plugin's
   GHSA-q7gw-24fr-5p69).
-- **The CI image is the 2.6 line's build:20261126-57a6521 by digest** (#102; build:2.6's rebuild of 2026-11-26; before it
+- **The CI image is the 2.8 line's build:20261202-7b5a97d by digest** (#152: the pin follows the newest released line,
+  v2.8.0; #102; before it the 2.6 line's build:20261126-57a6521, build:2.6's rebuild of 2026-11-26;
   build:20261123-57a6521, #104; build:20261123-ef62327, #97, from Debian's fixes of that day,
   krb5 1.21.3-5+deb13u2 among them, after 159 HIGH advisories in 2.6.13's packages turned the security job red; 2.6.13, #91;
   2.6.12, #59): its `linux-libc-dev` is 6.12.117-1 (DSA-6628-1: six HIGH kernel
@@ -1296,8 +1297,12 @@ one?, in the container `looper-vm-needed`, its output in Cloud Logging, the merg
 accepts the call before it acts, so the kick polls its operation to `DONE` and logs its error (`QUOTA_EXCEEDED`, a
 resume refused: `... could not be started: CODE: message`, tried again at the next kick), then the VM until it runs
 (`... started: <vm> is RUNNING`) or its last attempt failed, each bounded. A check machine that runs a VM is asked too,
-its answer logged as `kick: <group>: running: ...`, so that a check lost on it (`looper-check needed` says so once it
-has been pending `LOOPER_CHECK_LOST` minutes) is seen; it is a person's to act on, never restarted by the kick. A
+its answer logged as `kick: <group>: running: ...`, and left while it checks. When that answer says it checks nothing
+(#153: the check is down, none started in one gate's age; lost, pending over two gates' age; or none started in
+`LOOPER_VM_STALL`, 10 minutes, of main's wait, past its boot and pull), the kick restarts its VM: `stopInstances`, polled
+to `DONE`, then `startInstances`, its cache disk kept (`kick: <group>: running, but it checks nothing (<needed's line>):
+restarted`, then what came of it), at most once in `LOOPER_VM_STALL` of its last start or restart, so that a slow boot
+is no restart loop. A
 re-pin refreshes a running check machine's metadata in place (`minimal_action = "REFRESH"`, a replacement only for what
 metadata cannot carry, its OS image, machine type or disk): the check finishes on its image and the next run pulls the
 new one, its cache disk kept (until #143 each re-pin replaced it, its check lost). A stopped VM keeps its template until
@@ -1315,6 +1320,33 @@ machine's account may also stop its own group's VM, and the merger's start the c
 conditioned on the groups' names) and read the zone's operations, what came of a start (`looperVmOperationReader`,
 `compute.zoneOperations.get` alone, #143). A looper VM's report opens a merge request (looper#250), which the merger merges on
 the check's gate (`LOOPER_VM_MR=0` removed 2026-11-29, #128).
+
+### The project machine
+
+#157; `decisions/project-looper-2026-12-02.md` (tacplus-dev/roadmap, Jody 2026-12-02). `project`, a reserved machine of
+role `project`: tac.plus's one machine, which replaces the looper VMs, the merger and both check machines. A
+c4a-standard-16, on demand, always on (its group at 1 while it has an image), outbound only and with no SSH as every
+machine here, on the same OS and cloud-init. It runs `looper-vm project --org tacplus-dev` (tacplus-dev/looper#373: the
+org's one long-lived parent and its only committer, straight to main) with the container socket, and, as the unit
+`looper-hub.service`, `looper-vm hub` beside it: the hub, a Claude Code session with Remote Control, whose sign-in is
+Jody's and is never stored by this pipeline. Its cache, the parent's state and the hub's, is a 300 GB disk of its own,
+`project-data` (`google_compute_disk`, its destroy refused), attached as `looper-data` and mounted at the cache by
+`files/looper-vm.sh`, formatted only when it holds no filesystem: replacing the VM keeps it. Its 30 GB boot disk is
+only the OS's. Its account writes logs, reads the model token, may become `hub-audit` (the audit's reads, read-only),
+and signs with `tacplus-merger`, the merger's key, beside the merger's machine: a machine that runs model-written code
+holding the bypass of every main's ruleset, deliberately (Jody, 2026-12-02: "Yes. Reuse for now"), the merger key's
+one-machine rule relaxed for the project machine alone, until a dedicated identity replaces it when the gate returns for
+the release. Its container is given the merger's settings (`LOOPER_MERGER_*`, `LOOPER_ORG`), so `looper-token mint
+merger` signs as it.
+
+The cut-over (Jody's go, 2026-12-02) is two changes of `modules/settings`, each applied by itself, because tacplus-ci's
+quotas hold the project machine's 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400)
+and `check-tacplus` (8 and 100) are gone, and an apply that removed them and made the data disk at once could fail
+QUOTA_EXCEEDED. First, `looper_vms` emptied and `merger`, `check-tacplus` and `check-tacplus-dev` removed (the kick is
+the merger's, and went with it), the project machine (its own output, `project_vm`, which the ci stack adds to
+`reserved_vms`) still without an image, so no VM and no data disk. Then its image set: `apply:ci` makes `project-data`
+and the VM. The settings' test checks that the project machine alone fits the quotas. It is sized c4a-standard-32 once
+the C4A quota is 32 (#161).
 
 ## Certificates
 

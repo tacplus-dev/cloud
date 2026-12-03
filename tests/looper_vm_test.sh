@@ -19,7 +19,8 @@
 # looper-check needed says so (in the looper image, on the host's network, with the cache), its stopped VM started or
 # its group sized to 1, and what came of it is said (#143): the operation's error, or the VM's state and its last
 # attempt's errors; a start refused is tried again at the next kick, no backoff. One not needed or unreadable is left;
-# one running is asked too, its answer logged (a lost check is seen), and left; one that stopped soon after its start,
+# one running is asked too, its answer logged, and left while it checks, restarted (stopped and started again, at most
+# once in LOOPER_VM_STALL) when needed says its check is down, lost or none started (#153); one that stopped soon after its start,
 # still needed, is started again after a backoff. A check machine that fails five times in a row stops. Needs bash and
 # coreutils' timeout.
 #
@@ -176,7 +177,7 @@ echo 0 > "$stub/needed-exit"
 looper kick
 grep -qF "$needed_run" "$stub/docker" && grep -q ' needed --repo tacplus$' "$stub/docker" &&
   ok "a kick asks needed of a check machine at 0, in the looper image with the cache" || fail "the kick's question: $(cat "$stub/docker")"
-# One running is asked too (#143), its answer logged, so that a check lost on it is seen; it is never started again.
+# One running is asked too (#143), its answer logged; while it checks, it is left.
 grep -q ' needed --org tacplus-dev --except tacplus$' "$stub/docker" && grep -q 'kick: check-tacplus-dev: running: stub: needed exit 0$' "$work/out" &&
   ! grep -q "$org_group/" "$stub/calls" && [ ! -f "$root/run/looper-vm/kick-check-tacplus-dev" ] &&
   ok "a check machine running is asked too, its answer logged, and left" || fail "the running one: $(cat "$stub/docker" "$stub/calls")"
@@ -254,6 +255,73 @@ echo 0 > "$stub/needed-exit"; : > "$stub/calls"
 looper kick
 read -r last fails seen < "$kicked"
 grep -q startInstances "$stub/calls" && [ "$fails" = 0 ] && ok "a machine that ran past its backoff is started at once, no backoff" || fail "a long run: fails $fails, $(cat "$stub/calls")"
+# A check machine running that checks nothing (cloud#153; looper#365): needed's line says the check is down, lost, or
+# that none started in LOOPER_VM_STALL (10 minutes, its boot and pull) of main's wait. Its VM is restarted within that
+# kick: stopped (stopInstances, its operation polled to DONE) and started again, its cache disk kept, what came of it
+# said; at most once in LOOPER_VM_STALL of its last start or restart, so that a slow boot is no restart loop.
+# stalled_world LINE: tacplus's check machine alone, running its VM, needed's line LINE.
+stalled_world() {
+  merger_world 1 0
+  printf '%s\n' "$check_group --repo tacplus" > "$stub/attributes/looper-checks"
+  echo 0 > "$stub/needed-exit"
+  printf '%s\n' "$1" > "$stub/needed-line"
+  printf '{\n "managedInstances": [\n  {\n   "instance": "https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-x1y2",\n   "instanceStatus": "RUNNING",\n   "currentAction": "NONE"\n  }\n ]\n}\n' > "$stub/managed"
+  cp "$stub/managed" "$stub/managed-started"
+}
+vm_url=https://www.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/check-tacplus-x1y2
+down="needed: main 90624c1 has no verdict of the check, and main has waited 64m since main-green a595758 (its oldest unchecked merge 7c93c9b), over one gate's age (60m), none started: the check is down"
+stalled_world "$down"
+looper kick
+[ "$(grep -oE '/(stopInstances|startInstances) ' "$stub/calls" | tr -d '\n')" = "/stopInstances /startInstances " ] &&
+  grep -qxF "POST https://compute.googleapis.com/compute/v1/$check_group/stopInstances Bearer vm-token {\"instances\":[\"$vm_url\"]}" "$stub/calls" &&
+  grep -qxF "POST https://compute.googleapis.com/compute/v1/$check_group/startInstances Bearer vm-token {\"instances\":[\"$vm_url\"]}" "$stub/calls" &&
+  [ "$(grep -c 'operations/operation-1 Bearer' "$stub/calls")" = 2 ] &&
+  ok "a running check machine whose check is down is stopped, its stop polled to DONE, and started again" || fail "the down check's restart: $(cat "$stub/calls")"
+grep -qxF "looper-vm: kick: check-tacplus: running, but it checks nothing ($down): restarted" "$work/out" &&
+  grep -q 'kick: check-tacplus: its stopped VM started: check-tacplus-x1y2 is RUNNING$' "$work/out" &&
+  [ -f "$root/run/looper-vm/restart-check-tacplus" ] && ok "its restart is said, and what came of it, and recorded" || fail "the restart's lines: $(cat "$work/out")"
+: > "$stub/calls"
+looper kick
+! grep -q -e stopInstances -e startInstances "$stub/calls" && grep -q 'kick: check-tacplus: running, but it checks nothing (.*): started or restarted 0m ago, again in 10m at the earliest$' "$work/out" &&
+  ok "it is restarted at most once in LOOPER_VM_STALL, so that a slow boot is no restart loop" || fail "a restart loop: $(cat "$stub/calls")"
+echo "$(($(date +%s) - 700))" > "$root/run/looper-vm/restart-check-tacplus"
+looper kick
+grep -q stopInstances "$stub/calls" && ok "past LOOPER_VM_STALL, it is restarted again" || fail "no restart past the bound: $(cat "$stub/calls")"
+stalled_world "needed: main 7c93c9b has a check pending 125m (checking 7c93c9b), over two gates' age (120m): it is lost, to be checked again"
+looper kick
+grep -q stopInstances "$stub/calls" && grep -q startInstances "$stub/calls" && ok "a running check machine whose check is lost is restarted" || fail "the lost check: $(cat "$stub/calls")"
+for waited in 4:no 12:yes; do
+  stalled_world "needed: main 90624c1 has no verdict of the check (main waiting ${waited%:*}m since main-green a595758, none started)"
+  looper kick
+  if [ "${waited#*:}" = yes ]; then
+    grep -q stopInstances "$stub/calls" && ok "none started in ${waited%:*}m of main's wait, past LOOPER_VM_STALL: restarted" || fail "none started ${waited%:*}m: $(cat "$stub/calls")"
+  else
+    ! grep -q -e stopInstances -e startInstances "$stub/calls" && ok "none started in ${waited%:*}m of main's wait, its boot and pull: left" || fail "none started ${waited%:*}m: $(cat "$stub/calls")"
+  fi
+done
+stalled_world "needed: main 90624c1 has no verdict of the check, checking 90624c1"
+looper kick
+! grep -q -e stopInstances -e startInstances "$stub/calls" && ok "a running check machine that checks is left" || fail "a checking machine restarted: $(cat "$stub/calls")"
+stalled_world "$down"
+echo 2 > "$stub/needed-exit"
+looper kick
+! grep -q -e stopInstances -e startInstances "$stub/calls" && ok "needed that cannot tell restarts nothing" || fail "an unreadable needed restarted: $(cat "$stub/calls")"
+stalled_world "$down"
+mkdir -p "$root/run/looper-vm" && echo "$(($(date +%s) - 120)) 0 0" > "$root/run/looper-vm/kick-check-tacplus"
+looper kick
+! grep -q stopInstances "$stub/calls" && ok "a machine started within LOOPER_VM_STALL (its boot) is not restarted" || fail "a booting machine restarted: $(cat "$stub/calls")"
+stalled_world "$down"
+printf '{\n "kind": "compute#operation",\n "status": "DONE",\n "error": {\n  "errors": [\n   {\n    "code": "RESOURCE_NOT_READY",\n    "message": "busy"\n   }\n  ]\n }\n}\n' > "$stub/operation"
+looper kick
+grep -q stopInstances "$stub/calls" && ! grep -q startInstances "$stub/calls" &&
+  grep -qF "kick: check-tacplus: its VM check-tacplus-x1y2 could not be stopped: RESOURCE_NOT_READY: busy" "$work/out" &&
+  ok "a stop whose operation failed is said, and nothing is started" || fail "a failed stop: $(cat "$stub/calls" "$work/out")"
+stalled_world "$down"
+: > "$stub/resize-fails"
+looper kick
+grep -qF "kick: check-tacplus: running, but it checks nothing ($down): its VM could not be stopped" "$work/out" && [ ! -f "$root/run/looper-vm/restart-check-tacplus" ] &&
+  ok "a stop refused is said, and tried again at the next kick" || fail "a refused stop: $(cat "$work/out")"
+
 merger_world 0 0
 echo 0 > "$stub/needed-exit"
 printf '{"name": "check-tacplus-dev", "targetSize": 0}' > "$stub/group-check-tacplus-dev"
@@ -265,6 +333,62 @@ merger_world 0 1
 echo 0 > "$stub/needed-exit"
 looper run
 [ "$rc" = 1 ] && ! grep -q ' needed ' "$stub/docker" && ok "the merger's run starts its orchestrator beside it, and ends it with the container" || fail "the merger's run with checks: exit $rc, $(cat "$stub/docker")"
+
+# The project machine (#157; decisions/project-looper-2026-12-02.md): looper-vm project for the org, with the socket
+# (its parent builds what it commits), as the merger's app; never idle. Its cache is its persistent data disk
+# (looper-data), formatted only when it holds no filesystem, and mounted before anything starts; no disk, or no mount,
+# and nothing starts. The hub (its own unit) runs beside it, looper-vm hub, on the same disk.
+data=$root/dev/disk/by-id/google-looper-data
+project_world() {
+  world "$image"
+  printf '' > "$stub/attributes/looper-repo"; printf %s tacplus-dev > "$stub/attributes/looper-org"; printf %s project > "$stub/attributes/looper-role"
+  printf '%s\n' LOOPER_MERGER_KEY=tacplus-merger LOOPER_ORG=tacplus-dev > "$stub/attributes/looper-env"
+  mkdir -p "${data%/*}" && : > "$data"
+}
+project_world
+looper run
+grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus-dev -e LOOPER_MERGER_KEY=tacplus-merger -e LOOPER_ORG=tacplus-dev $image looper-vm project --org tacplus-dev" "$stub/docker" &&
+  grep -qxF "iptables $cutoff" "$stub/iptables" && ok "the project machine runs looper-vm project for the org, with the socket, as its app" || fail "the project: exit $rc, docker: $(cat "$stub/docker")"
+[ "$rc" != 0 ] && ok "the project's exit 0 is not idle: systemd starts it again" || fail "the project's exit 0 ended the unit"
+looper post
+! grep -q -e resize -e Instances "$stub/calls" && [ ! -s "$stub/systemctl" ] && ok "the project machine never sizes itself down" || fail "the project resized: $(cat "$stub/calls" "$stub/systemctl")"
+grep -qxF "mkfs.ext4 -q -m 0 -L looper-data $data" "$stub/mount" && grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" &&
+  [ "$(grep -n -m1 "^mount -o discard" "$stub/mount" | cut -d: -f1)" -lt "$(grep -n -m1 '^mount --bind' "$stub/mount" | cut -d: -f1)" ] &&
+  ok "a new data disk is formatted, then mounted at the cache before it is used" || fail "the data disk: $(cat "$stub/mount")"
+project_world
+echo 0 > "$stub/blkid-exit"
+looper run
+! grep -q '^mkfs' "$stub/mount" && grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" && grep -q '^docker run ' "$stub/docker" &&
+  ok "a data disk with a filesystem is mounted, never formatted again" || fail "a used data disk: $(cat "$stub/mount")"
+project_world
+echo 8 > "$stub/blkid-exit"
+looper run
+[ "$rc" = 1 ] && ! grep -q '^mkfs' "$stub/mount" && ! grep -q '^docker run ' "$stub/docker" && ok "a data disk blkid cannot read is never formatted, and nothing starts" || fail "blkid failed: exit $rc, $(cat "$stub/mount" "$stub/docker")"
+project_world
+rm -f "$data"
+looper run
+[ "$rc" = 1 ] && ! grep -q '^docker run ' "$stub/docker" && ok "no data disk: nothing starts, systemd tries again" || fail "no data disk: exit $rc, $(cat "$stub/docker")"
+project_world
+: > "$stub/mount-fails"
+looper run
+[ "$rc" = 1 ] && ! grep -q '^docker run ' "$stub/docker" && ok "a data disk that cannot be mounted: nothing starts" || fail "no mount: exit $rc, $(cat "$stub/docker")"
+project_world
+mkdir -p "$root/var/lib" && echo state > "$root/var/lib/looper-cache"
+looper run
+[ "$rc" = 1 ] && [ "$(cat "$root/var/lib/looper-cache")" = state ] && ! grep -q '^docker run ' "$stub/docker" &&
+  ok "the project's unusable cache is never removed (its state): nothing starts" || fail "the project's cache: exit $rc"
+project_world
+looper hub
+grep -qxF "docker run --rm --name looper-hub --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus-dev -e LOOPER_MERGER_KEY=tacplus-merger -e LOOPER_ORG=tacplus-dev $image looper-vm hub --org tacplus-dev" "$stub/docker" &&
+  grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" && [ "$rc" = 1 ] &&
+  ok "the hub runs looper-vm hub beside the project's looper, on its data disk, and is started again on exit 0" || fail "the hub: exit $rc, docker: $(cat "$stub/docker")"
+world "$image"
+looper hub
+[ "$rc" = 0 ] && ! grep -q '^docker run ' "$stub/docker" && ok "no hub but on the project machine" || fail "a hub elsewhere: exit $rc, $(cat "$stub/docker")"
+project_world
+printf %s tacplus > "$stub/attributes/looper-repo"
+looper run
+[ "$rc" = 0 ] && ! grep -q '^docker run ' "$stub/docker" && ok "a project machine that names a repository runs nothing" || fail "a project with a repo: exit $rc"
 
 # A role it does not know: nothing runs.
 world "$image"

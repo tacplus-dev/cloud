@@ -680,7 +680,8 @@ the looper then marks it `promoted` or `declined` here with the date.
   stops naming what runs (cluster#54).
 - **The GitHub gates' container at the CI image's dated tag** (looper, #102, 2026-11-26). What:
   `.github/workflows/gates.yml`'s `container.image` still names `build:2.6@sha256:72fcd044…` (build:20261123-57a6521's
-  digest) while `build.lock` and `default.image` moved to `build:20261126-57a6521@sha256:cd01058d…` in #102; a person
+  digest) while `build.lock` and `default.image` moved to `build:20261126-57a6521@sha256:cd01058d…` in #102 and to the 2.8
+  line's `build:20261202-7b5a97d@sha256:94122edc…` in #152 (whose issue lacks `looper:workflows`); a person
   (or a credential with the workflows permission) moves it to the same ref, and `tests/ci_test.sh` could check it
   matches `build.lock` too. Why: the looper's credential may not push under `.github/workflows/`, so #102 left it, and
   looper#226's nightly re-pin, which moves every file naming the ref, hits the same refusal here.
@@ -932,3 +933,16 @@ the looper then marks it `promoted` or `declined` here with the date.
   `GCP_PUBLISH_SA` set by the gitlab stack (the branch release reads its own `*_RELEASE_*` names). Alternatives: a
   separate tags registry, or widening the existing provider. Why: jody1-328023 is gone (#15) and `looper-build` has no
   default registry, so every tag release is refused; this is tacplus-dev/looper#265's cloud half for tags.
+- **The dead code after the project machine's cut-over** (looper, #157, 2026-12-02). What: once the cut-over change has
+  emptied `looper_vms` and removed `merger`, `check-tacplus` and `check-tacplus-dev` (README, The project machine),
+  delete what only they used: `looper-vms.tf` but the model token, the `check` and `merger` roles and the kick in
+  `files/looper-vm.sh` and its tests, `reserved_vm_check`, the resizer, console and operation roles, `ci/policy.sh`'s
+  `looper_vm` and `reserved_vm_check` admitted names, the stack's `looper_vms` output (the kicker's), and the settings'
+  and quota notes on them. Why: "make sure you have all the dead stuff cut" (Jody, 2026-11-25); the cut-over itself
+  only removes the settings' entries, so it stays one small change that can be applied at once.
+- **The project machine right-sized, and its own identity** (looper, #157, 2026-12-02). What: its machine type and data
+  disk from measured use (the audit's utilization and the disk's use; the decision's "right-sized"), and, when the gate
+  returns for the release, a GitHub App and KMS key of its own instead of `tacplus-merger`, with the merger key's
+  one-machine rule restored. Why: c4a-standard-16 with 300 GB was sized by the quota the old machines free, not by
+  use; and a machine that runs model-written code holding the bypass of main's ruleset is a decision for now only
+  (Jody, 2026-12-02: "Reuse for now").

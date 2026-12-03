@@ -2,5 +2,8 @@
 # Copyright (c) 2026 Jody Scott
 # SPDX-License-Identifier: Apache-2.0
 #
-# A stub mount for tests/looper_vm_test.sh: logs its arguments to STUB_LOOPER_VM/mount.
+# A stub mount for tests/looper_vm_test.sh: logs its arguments to STUB_LOOPER_VM/mount; a mount of a device (not a
+# bind's) fails while STUB_LOOPER_VM/mount-fails exists.
 echo "mount $*" >> "$STUB_LOOPER_VM/mount"
+[[ " $* " == *" /dev/"* || " $* " == *"/dev/disk/"* ]] && [ -f "$STUB_LOOPER_VM/mount-fails" ] && exit 32
+exit 0

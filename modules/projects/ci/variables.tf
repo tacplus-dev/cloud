@@ -216,13 +216,14 @@ variable "looper_vm_app_key" {
 }
 
 variable "reserved_vms" {
-  description = "The reserved machines (reserved-vms.tf, #111; tacplus-dev/roadmap decisions/agentic-dev-flow-2026-11-25.md), by name: each a zonal instance group of one on-demand arm64 VM on looper_vm_os_image, machine_type (C4A, its disk_gb boot disk Hyperdisk Balanced, or T2A, pd-balanced: its own cache), running image (the looper image, by digest) in its role, check (the rolling check of main: looper-vm check, its builds through the container socket; its group 0..1, its VM stopped while idle and started by the merger's machine) or merger (looper-vm merger, no container socket: it runs no project code; the one always-on machine, at 1 while it has an image, and the check machines' orchestrator), for the tacplus-dev repository repo or every repository of the org org (an org's check, every one but those with a check of their own), as an account of its own, <name>, which writes logs and signs with key alone: its GitHub App's, app_id and installation_id its IDs. The checks share one key; a merger's key has no other signer but while it is tacplus-manager (the identity that merges today, until tacplus-merger exists)."
+  description = "The reserved machines (reserved-vms.tf, #111; tacplus-dev/roadmap decisions/agentic-dev-flow-2026-11-25.md), by name: each a zonal instance group of one on-demand arm64 VM on looper_vm_os_image, machine_type (C4A, its disk_gb boot disk Hyperdisk Balanced, or T2A, pd-balanced: its own cache), running image (the looper image, by digest) in its role, check (the rolling check of main: looper-vm check, its builds through the container socket; its group 0..1, its VM stopped while idle and started by the merger's machine) or merger (looper-vm merger, no container socket: it runs no project code; the one always-on machine, at 1 while it has an image, and the check machines' orchestrator) or project (#157: looper-vm project, the org's project looper and the hub, with the socket; always on, at 1 while it has an image; its cache a persistent data disk of data_gb, made while it has an image, which outlives the VM), for the tacplus-dev repository repo or every repository of the org org (an org's check, every one but those with a check of their own), as an account of its own, <name>, which writes logs and signs with key alone: its GitHub App's, app_id and installation_id its IDs. The checks share one key; a merger's key has no other signer but while it is tacplus-manager (the identity that merges today, until tacplus-merger exists), or the project machine's."
   type = map(object({
     role            = string
     repo            = optional(string, "")
     org             = optional(string, "")
     machine_type    = string
     disk_gb         = number
+    data_gb         = optional(number, 0)
     image           = string
     key             = string
     app_id          = optional(string, "")
@@ -230,17 +231,21 @@ variable "reserved_vms" {
   }))
   default = {}
   validation {
-    condition     = alltrue([for k, v in var.reserved_vms : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", k)) && contains(["check", "merger"], v.role) && ((v.repo == "") != (v.org == "")) && (v.repo == "" || can(regex("^[a-z0-9][a-z0-9._-]*$", v.repo))) && (v.org == "" || can(regex("^[A-Za-z0-9][A-Za-z0-9._-]*$", v.org))) && can(regex("^(c4a|t2a)-", v.machine_type)) && v.disk_gb >= 10 && floor(v.disk_gb) == v.disk_gb && (v.image == "" || can(regex("^[^[:space:]@]+@sha256:[0-9a-f]{64}$", v.image))) && (v.image == "" || (can(regex("^[0-9]+$", v.app_id)) && can(regex("^[0-9]+$", v.installation_id))))])
-    error_message = "A reserved machine is named as an account (6 to 30 characters: <name> is its account's ID), is a check or a merger, serves a repository or an org (one of them), is a C4A or T2A machine (arm64), has a whole disk of 10 GB or more, and runs an image by digest, or none (\"\"); with an image, its app's IDs are GitHub's numbers."
+    condition     = alltrue([for k, v in var.reserved_vms : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", k)) && contains(["check", "merger", "project"], v.role) && ((v.repo == "") != (v.org == "")) && (v.role != "project" || v.org != "") && (v.role == "project" ? v.data_gb >= 10 && floor(v.data_gb) == v.data_gb : v.data_gb == 0) && (v.repo == "" || can(regex("^[a-z0-9][a-z0-9._-]*$", v.repo))) && (v.org == "" || can(regex("^[A-Za-z0-9][A-Za-z0-9._-]*$", v.org))) && can(regex("^(c4a|t2a)-", v.machine_type)) && v.disk_gb >= 10 && floor(v.disk_gb) == v.disk_gb && (v.image == "" || can(regex("^[^[:space:]@]+@sha256:[0-9a-f]{64}$", v.image))) && (v.image == "" || (can(regex("^[0-9]+$", v.app_id)) && can(regex("^[0-9]+$", v.installation_id))))])
+    error_message = "A reserved machine is named as an account (6 to 30 characters: <name> is its account's ID), is a check, a merger or a project machine, serves a repository or an org (one of them; a project machine an org), has a whole data disk of 10 GB or more if it is a project machine and none otherwise, is a C4A or T2A machine (arm64), has a whole disk of 10 GB or more, and runs an image by digest, or none (\"\"); with an image, its app's IDs are GitHub's numbers."
   }
   # Its key is never the reports' (looper_vm_app_key, which model-written code signs with: the panel's finding 5). The
   # checks share one, the login the merger's gate trusts. A merger's own key (tacplus-merger), the one that accepts and
   # merges, is signed by no job, account or other machine, and never a check's; until it exists the merger signs as
   # tacplus-manager, the identity that merges today, beside the managers' jobs (the hub, for Jody, 2026-11-25: no new
   # App to go live), and so may the checks, whose builds cannot reach their machine's metadata server.
+  # Relaxed, deliberately, for the project machine alone (#157; Jody, 2026-12-02, decisions/project-looper-2026-12-02.md:
+  # "Yes. Reuse for now. We have no time for days"): it runs model-written code and signs with the merger's key, the
+  # bypass of every main's ruleset, as the project looper is the only committer, straight to main, with no gate in front
+  # of it for now. A dedicated identity replaces it when the gate returns for the release. It is never the reports' key.
   validation {
-    condition     = alltrue([for k, v in var.reserved_vms : contains(keys(var.github_apps.keys), v.key) && v.key != var.looper_vm_app_key && (v.role != "merger" || v.key == "tacplus-manager" || (length(var.github_apps.keys[v.key].environments) == 0 && !var.github_apps.keys[v.key].namespace && length(var.github_apps.keys[v.key].accounts) == 0 && length(var.github_apps.keys[v.key].projects) == 0 && length([for o, w in var.reserved_vms : o if w.key == v.key]) == 1))]) && length(distinct([for k, v in var.reserved_vms : v.key if v.role == "check"])) <= 1
-    error_message = "A reserved machine's key is not one of github_apps' keys or is the reports' (looper_vm_app_key); the checks' keys differ; or a merger's key, not tacplus-manager, is signed by something else too (a job, an account, a project, another machine)."
+    condition     = alltrue([for k, v in var.reserved_vms : contains(keys(var.github_apps.keys), v.key) && v.key != var.looper_vm_app_key && (v.role != "merger" || v.key == "tacplus-manager" || (length(var.github_apps.keys[v.key].environments) == 0 && !var.github_apps.keys[v.key].namespace && length(var.github_apps.keys[v.key].accounts) == 0 && length(var.github_apps.keys[v.key].projects) == 0 && length([for o, w in var.reserved_vms : o if w.key == v.key && w.role != "project"]) == 1))]) && length(distinct([for k, v in var.reserved_vms : v.key if v.role == "check"])) <= 1
+    error_message = "A reserved machine's key is not one of github_apps' keys or is the reports' (looper_vm_app_key); the checks' keys differ; or a merger's key, not tacplus-manager, is signed by something else too (a job, an account, a project, another machine but the project machine)."
   }
 }
 

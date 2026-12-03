@@ -83,9 +83,9 @@ module "ci" {
   # The looper VMs (#108): stock Container-Optimized OS for arm64, pinned by name, and each project's spec.
   looper_vm_os_image = module.settings.cos_arm64_image
   looper_vms         = module.settings.looper_vms
-  # The reserved machines (#111): the rolling check's and the merger's, on the same OS and cloud-init, each given its
-  # app's IDs.
-  reserved_vms = { for k, v in module.settings.reserved_vms : k => merge(v, { app_id = module.settings.github_apps.apps[v.key].app_id, installation_id = module.settings.github_apps.apps[v.key].installation_id }) }
+  # The reserved machines (#111): the rolling check's and the merger's, and the project machine (#157, its own output),
+  # on the same OS and cloud-init, each given its app's IDs.
+  reserved_vms = { for k, v in merge(module.settings.reserved_vms, module.settings.project_vm) : k => merge(v, { app_id = module.settings.github_apps.apps[v.key].app_id, installation_id = module.settings.github_apps.apps[v.key].installation_id }) }
   # The pull-through cache of ghcr.io (#134): the VMs pull their ghcr.io images through it, off the NAT.
   ghcr_cache = module.settings.ghcr_cache
   # The crates.io caching proxy (#136): the Rust builds fetch crates through it, off the NAT.
