@@ -1,0 +1,1 @@
+- 2026-12-03 looper issue A crates.io caching proxy we run, so Rust builds stop downloading crates through the NAT (#136)
