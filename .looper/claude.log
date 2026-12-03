@@ -1,0 +1,33 @@
+= init
+> Bash cd /var/lib/looper-cache/work/cloud/issues/121; git status --short; git log --oneline -3; git show --stat 6ea566c | head -30; /usr/local/bin/repo-looper --repo cloud --issue-text 121 | tail -30; grep -n -i "nightly" STATE.md | head -20
+= task_started
+= task_notification
+< 6ea566c Cut-over, first change: the looper VMs, the check machines and the merger out (#157) 63b42ac Merge pull request #159 from tacplus-dev/looper/mr-cloud-157 73eef29 STATE.md: the project machine, dormant until the cut-over (#157) commit 6ea566c573d8879e916f0548235b78632b1a73a6 Author: Jody Scot...
+= thinking_tokens
+= thinking_tokens
+> Bash cd /var/lib/looper-cache/work/cloud/issues/121; git show 6ea566c -- STATE.md | head -40; gh api repos/tacplus-dev/cluster/contents/STATE.md -H 'Accept: application/vnd.github.raw' | grep -n -i -E "nightly|runs [0-9a-f]{7}" | head; glab api groups/tacplus-dev/runners 2>&1 | head -2
+< commit 6ea566c573d8879e916f0548235b78632b1a73a6 Author: Jody Scott <jody@thescottsweb.com> Date:   Wed Dec 2 19:07:10 2026 -0700      Cut-over, first change: the looper VMs, the check machines and the merger out (#157)          looper_vms emptied; check-tacplus, check-tacplus-dev and merger removed ...
+Nothing changed for this issue. Back off.
+> Bash cd /var/lib/looper-cache/work/cloud/issues/121; /usr/local/bin/repo-looper --repo cloud --issue 121 --wait-until 2026-12-04T04:00:00Z "The copy is on main at looper 3056112 (BUILD_NIGHTLY_TAGS arm64, build-nightly; us-central1 release registry). main's 63b42ac..6ea566c (#157 cut-over, first change: ...
+< Author identity unknown  *** Please tell me who you are.  Run    git config --global user.email "you@example.com"   git config --global user.name "Your Name"  to set your account's default identity. Omit --global to set the identity only in this repository.  fatal: empty ident name (for <looper-121@...
+Nothing could be done on #121 this run. The issue backs off until 2026-12-04T04:00Z, or until something changes sooner.
+
+- **What woke it:** main's push 63b42ac..6ea566c is #157's first cut-over change (the looper VMs, the check machines and the merger removed). It changes nothing about the `nightly` runner or tacplus-dev/build's CI copy.
+- **Already done:** the copy has been on main for a while, at looper 3056112. It has `BUILD_NIGHTLY_TAGS: "arm64, build-nightly"` and the us-central1 release registry.
+- **Still unconfirmed:** whether the `nightly` runner is online. Nobody has commented since the last run, and this machine still gets a 401 from GitLab (`glab api groups/tacplus-dev/runners`). tacplus-dev/cluster's STATE.md still says the cluster runs 8762d36 and the runner takes no job until #116 registers it.
+- **Left after the hub confirms:** a STATE.md commit of its own changing the `nightly` runner's "Not applied yet" and Gap text (around lines 279–287), the land, then a comment and closing the issue once it merges.
+
+The wait was recorded, but the checkpoint commit itself failed because git has no author identity set for this run's user (`looper-121`). The checkout had no changes, so nothing was lost, but the push to `looper/cloud-121` was empty. That will need fixing on the VM before a run here has something real to checkpoint.
+
+No handlers were touched, so no trace check was run.
+= success: Nothing could be done on #121 this run. The issue backs off until 2026-12-04T04:00Z, or until something changes sooner.
+
+- **What woke it:** main's push 63b42ac..6ea566c is #157's first cut-over change (the looper VMs, the check machines and the merger removed). It changes nothing about the `nightly` runner or tacplus-dev/build's CI copy.
+- **Already done:** the copy has been on main for a while, at looper 3056112. It has `BUILD_NIGHTLY_TAGS: "arm64, build-nightly"` and the us-central1 release registry.
+- **Still unconfirmed:** whether the `nightly` runner is online. Nobody has commented since the last run, and this machine still gets a 401 from GitLab (`glab api groups/tacplus-dev/runners`). tacplus-dev/cluster's STATE.md still says the cluster runs 8762d36 and the runner takes no job until #116 registers it.
+- **Left after the hub confirms:** a STATE.md commit of its own changing the `nightly` runner's "Not applied yet" and Gap text (around lines 279–287), the land, then a comment and closing the issue once it merges.
+
+The wait was recorded, but the checkpoint commit itself failed because git has no author identity set for this run's user (`looper-121`). The checkout had no changes, so nothing was lost, but the push to `looper/cloud-121` was empty. That will need fixing on the VM before a run here has something real to checkpoint.
+
+No handlers were touched, so no trace check was run.
+= usage: {"claude-opus-5-5":{"inputTokens":8,"outputTokens":1540,"cacheReadInputTokens":239289,"cacheCreationInputTokens":66196,"webSearchRequests":0,"costUSD":0.6082578,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":145,"canonicalModel":"claude-opus-5-5","provider":"firstParty","costBasis":"list"}}
