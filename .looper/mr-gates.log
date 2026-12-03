@@ -1,0 +1,5 @@
+the local build of cloud 7992eb3, the gates full on base 8e6d2a7, in the build image it pins, on this looper VM: its full log is /var/lib/looper-cache/work/cloud/runs/20261203T032657Z-issue-134/builds/20261203T033051Z-2964316395.log
+it is waiting for a build slot: all 2 of this looper VM's (LOOPER_VM_BUILDS) are taken: fleet-seatrials#129 3f60617, looper#382 400eb87
+[2026-12-03T03:40:53Z] waiting for the local build's verdict: running since 10m
+it took build slot 2 of 2 after 895s waiting
+verdict: success: the gates full passed
