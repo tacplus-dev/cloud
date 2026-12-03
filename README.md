@@ -1339,6 +1339,16 @@ one-machine rule relaxed for the project machine alone, until a dedicated identi
 the release. Its container is given the merger's settings (`LOOPER_MERGER_*`, `LOOPER_ORG`), so `looper-token mint
 merger` signs as it.
 
+Codex's credential for the project looper's reviews (#162, tacplus-dev/looper#385: a model of another vendor reviews
+each change before the project machine commits it) is a secret of its own, `looper-codex-token` (in us-central1, as
+`looper-model-token`), never the model token nor llmproxy's. The project machine's account is its one reader: no looper
+VM, check machine or merger reads it. It is made with no version and no adder: its value, an OpenAI API key or the
+`auth.json` of a ChatGPT sign-in (`codex login`), is Jody's, added out of band (`gcloud secrets versions add
+looper-codex-token --project=tacplus-ci --data-file=-`), and never in this repository, a plan or the state.
+`looper-vm project` reads its latest version for each review (looper's `LOOPER_PROJECT_CODEX_SECRET`), so a version
+added while the machine runs is taken with no restart; with no version, or no access, each review is skipped, and says
+so.
+
 The cut-over (Jody's go, 2026-12-02) is two changes of `modules/settings`, each applied by itself, because tacplus-ci's
 quotas hold the project machine's 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400)
 and `check-tacplus` (8 and 100) are gone, and an apply that removed them and made the data disk at once could fail

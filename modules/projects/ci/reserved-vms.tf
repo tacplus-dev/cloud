@@ -32,10 +32,11 @@
 # from the VM (its boot disk is only the OS's): attached as looper-data and mounted at the cache by files/looper-vm.sh,
 # it outlives every replacement of the VM, and its destroy is refused (prevent_destroy). Made while the machine has an
 # image, as its VM is: the quotas hold it only once the looper VMs and the tacplus check machine are gone (modules/
-# settings, ci_cpus and ci_disks). Its account writes logs, reads the model token (looper-vms.tf), may become hub-audit
-# (the audit's reads, read-only, hub-audit.tf), and signs with the merger's key, tacplus-merger: a model-running
-# machine with the bypass of main's ruleset, deliberately (variables.tf, reserved_vms), until a dedicated identity
-# replaces it when the gate returns for the release.
+# settings, ci_cpus and ci_disks). Its account writes logs, reads the model token (looper-vms.tf) and Codex's credential
+# for its reviews (looper-codex-token, its one reader, #162), may become hub-audit (the audit's reads, read-only,
+# hub-audit.tf), and signs with the merger's key, tacplus-merger: a model-running machine with the bypass of main's
+# ruleset, deliberately (variables.tf, reserved_vms), until a dedicated identity replaces it when the gate returns for
+# the release.
 
 locals {
   reserved_vm_member = { for k, v in var.reserved_vms : k => "serviceAccount:${k}@${google_project.ci.project_id}.iam.gserviceaccount.com" }
@@ -119,6 +120,37 @@ resource "google_service_account_iam_member" "reserved_vm_audit" {
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = local.reserved_vm_member[each.key]
   depends_on         = [google_service_account.reserved_vm]
+}
+
+# Codex's credential for the project looper's reviews (#162, tacplus-dev/looper#385: a different vendor's model reviews
+# each change before the project machine commits it): its own secret, never the model token's nor llmproxy's. An OpenAI
+# API key or a ChatGPT sign-in's auth.json, Jody's alone: made with no version and no adder, its value is never in this
+# repository, a plan or the state; Jody adds it out of band (gcloud secrets versions add looper-codex-token
+# --project=tacplus-ci --data-file=-). looper-vm project reads its latest version for each review, so a version added
+# while the machine runs is taken with no restart; with none, or no access, the reviews are skipped and say so.
+resource "google_secret_manager_secret" "looper_codex_token" {
+  project   = google_project.ci.project_id
+  secret_id = "looper-codex-token"
+  labels    = { managed-by = "tacplus-dev-cloud" }
+  replication {
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+  depends_on = [terraform_data.iam_ready]
+}
+
+# Authoritative: the project machine's account alone reads it, never a looper VM's, a check machine's or the merger's;
+# a grant added by hand is drift.
+resource "google_secret_manager_secret_iam_binding" "looper_codex_token" {
+  count      = length(local.reserved_vm_project) > 0 ? 1 : 0
+  project    = google_project.ci.project_id
+  secret_id  = google_secret_manager_secret.looper_codex_token.secret_id
+  role       = "roles/secretmanager.secretAccessor"
+  members    = [for k in sort(keys(local.reserved_vm_project)) : local.reserved_vm_member[k]]
+  depends_on = [google_service_account.reserved_vm]
 }
 
 # The project machine's data disk (#157): its cache and state, a disk apart from the VM, so that replacing the VM (a

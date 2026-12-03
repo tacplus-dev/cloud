@@ -468,10 +468,11 @@ run "ci" {
     condition     = length(google_logging_log_view.hub_audit_autoscaler) == 0 && length(google_project_iam_member.hub_audit_autoscaler) == 0
     error_message = "With autoscaler_log unset, the plan makes a log view or grants hub-audit viewAccessor: the host's logging.configWriter may not be in place."
   }
-  # Without looper VMs (#108), no VM, no account, and no grant: the kicker resizes nothing, nobody reads the model token.
+  # Without looper VMs (#108), no VM, no account, and no grant: the kicker resizes nothing, nobody reads the model
+  # token; without a project machine, nobody reads Codex's (#162).
   assert {
-    condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && length(google_service_account.looper_vm) == 0 && length(google_project_iam_member.looper_vm_kicker) == 0 && length(google_project_iam_member.looper_vm_plan) == 0 && length(google_project_iam_member.looper_vm_monitoring) == 0 && length(google_secret_manager_secret_iam_binding.looper_model_token) == 0
-    error_message = "Without looper VMs, the plan makes one, an account, the kicker's resize or a reader of looper-model-token."
+    condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && length(google_service_account.looper_vm) == 0 && length(google_project_iam_member.looper_vm_kicker) == 0 && length(google_project_iam_member.looper_vm_plan) == 0 && length(google_project_iam_member.looper_vm_monitoring) == 0 && length(google_secret_manager_secret_iam_binding.looper_model_token) == 0 && length(google_secret_manager_secret_iam_binding.looper_codex_token) == 0
+    error_message = "Without looper VMs, the plan makes one, an account, the kicker's resize or a reader of looper-model-token; or, without a project machine, a reader of looper-codex-token."
   }
 }
 
@@ -1122,10 +1123,10 @@ run "reserved_vms" {
     error_message = "A looper VM's account signs with the manager's key, or a reserved machine's with the reports'."
   }
   # It writes logs; a check machine stops its own group's VM, the merger's starts the check machines' (the resizer
-  # role, on those groups alone); none reads the model token.
+  # role, on those groups alone); none reads the model token, and nobody Codex's (#162) without a project machine.
   assert {
-    condition     = { for k, m in google_project_iam_member.reserved_vm_log : k => [m.role, m.member] } == { for k in ["check-tacplus", "check-tacplus-dev", "merger"] : k => ["roles/logging.logWriter", "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"] } && google_secret_manager_secret_iam_binding.looper_model_token[0].members == toset(["serviceAccount:looper-vm-tacplus@tacplus-ci.iam.gserviceaccount.com"])
-    error_message = "A reserved machine's account does not write logs, or reads looper-model-token."
+    condition     = { for k, m in google_project_iam_member.reserved_vm_log : k => [m.role, m.member] } == { for k in ["check-tacplus", "check-tacplus-dev", "merger"] : k => ["roles/logging.logWriter", "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com"] } && google_secret_manager_secret_iam_binding.looper_model_token[0].members == toset(["serviceAccount:looper-vm-tacplus@tacplus-ci.iam.gserviceaccount.com"]) && length(google_secret_manager_secret_iam_binding.looper_codex_token) == 0
+    error_message = "A reserved machine's account does not write logs, or reads looper-model-token, or a looper VM or a check or merger machine reads looper-codex-token."
   }
   assert {
     condition     = { for k, m in google_project_iam_member.reserved_vm_self_stop : k => [m.role, m.member, m.condition[0].expression] } == { for k in ["check-tacplus", "check-tacplus-dev"] : k => ["projects/tacplus-ci/roles/looperVmResizer", "serviceAccount:${k}@tacplus-ci.iam.gserviceaccount.com", "resource.name == \"projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/${k}\""] } && { for k, m in google_project_iam_member.reserved_vm_kick : k => [m.role, m.member, m.condition[0].expression] } == { merger = ["projects/tacplus-ci/roles/looperVmResizer", "serviceAccount:merger@tacplus-ci.iam.gserviceaccount.com", "resource.name == \"projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/check-tacplus\" || resource.name == \"projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/check-tacplus-dev\""] }
@@ -1360,6 +1361,12 @@ run "project_vm" {
   assert {
     condition     = google_secret_manager_secret_iam_binding.looper_model_token[0].members == toset(["serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"]) && length(google_secret_manager_secret_iam_binding.looper_model_token_adder) == 1 && google_project_iam_member.reserved_vm_log["project"].role == "roles/logging.logWriter"
     error_message = "The project machine's account does not read the model token (its one reader with no looper VM, its adder kept) or write logs."
+  }
+  # Codex's credential for its reviews (#162, tacplus-dev/looper#385): looper-codex-token, no version here, read by the
+  # project machine's account alone, and no adder (Jody adds its value out of band).
+  assert {
+    condition     = google_secret_manager_secret.looper_codex_token.secret_id == "looper-codex-token" && google_secret_manager_secret.looper_codex_token.replication[0].user_managed[0].replicas[0].location == "us-central1" && length(google_secret_manager_secret_iam_binding.looper_codex_token) == 1 && google_secret_manager_secret_iam_binding.looper_codex_token[0].secret_id == "looper-codex-token" && google_secret_manager_secret_iam_binding.looper_codex_token[0].role == "roles/secretmanager.secretAccessor" && google_secret_manager_secret_iam_binding.looper_codex_token[0].members == toset(["serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"])
+    error_message = "looper-codex-token is not in us-central1, or is read by someone besides the project machine's account."
   }
   assert {
     condition     = toset(keys(google_service_account_iam_member.reserved_vm_audit)) == toset(["project"]) && google_service_account_iam_member.reserved_vm_audit["project"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.reserved_vm_audit["project"].member == "serviceAccount:project@tacplus-ci.iam.gserviceaccount.com" && google_service_account_iam_member.reserved_vm_audit["project"].service_account_id == google_service_account.hub_audit.name
