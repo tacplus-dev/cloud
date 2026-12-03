@@ -1,0 +1,148 @@
+= init
+> Grep looper-model-token|looper_model_token
+< ROADMAP.md:36:- ci: per-project looper VMs, an instance group of 0..1 spot C4A VMs on stock COS with one generic cloud-init, no SSH, their accounts (logs, looper-model-token, tacplus-looper's key, their own resize) and the kicker's resize; tacplus first (#108). Hub, at Jody's request, 2026-11-24 (`t...
+> Bash /usr/local/bin/repo-looper --repo cloud --issue-text 162 | tail -20; ls; cat CLAUDE.md 2>/dev/null | head -50
+= task_started
+= task_notification
+< 2. **`roles/secretmanager.secretAccessor` on it for the project machine's account alone** (the `project` role of reserved-vms.tf). No looper VM, check machine or merger gets it, and the plan gives no adder but Jody, if the stack names one for the model token. 3. A plan test, as `looper-model-token`'...
+= thinking_tokens
+= thinking_tokens
+> Read /var/lib/looper-cache/work/cloud/issues/162/modules/projects/ci/looper-vms.tf
+< 1	# Copyright (c) 2026 Jody Scott 2	# SPDX-License-Identifier: Apache-2.0 3	# 4	# The looper VMs (#108; tacplus-dev/roadmap decisions/looper-build-vms-2026-11-24.md): one looper+builder per 5	# project, outside the deployment cluster, each a zonal instance group of 0..1 spot arm64 VMs on stock 6	# C...
+> Bash cat modules/projects/ci/reserved-vms.tf; ls modules/projects/ci
+< # Copyright (c) 2026 Jody Scott # SPDX-License-Identifier: Apache-2.0 # # The reserved machines (#111; tacplus-dev/roadmap decisions/agentic-dev-flow-2026-11-25.md, the panel's items 4, 5 # and 8): the rolling check of main, per heavy project and one for an org's other repositories, and the merger's...
+= thinking_tokens
+= thinking_tokens
+> Bash grep -n 'role' modules/projects/ci/variables.tf | head -30; grep -rn '"project"' modules stacks | head; git log --oneline origin/main | head -10; git log --oneline -5 origin/main-green; grep -n -i 'project machine\|looper-vm project\|#373' ROADMAP.md PROPOSALS.md STATE.md | head
+< 86:  description = "Who imports the apps' keys (github-apps.tf): roles/cloudkms.importer on each import job and the versions-create permission on each key with one. Members as IAM writes them (user:, group:, serviceAccount:), of a domain the host organization's iam.allowedPolicyMemberDomains admits....
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash git fetch -q origin && git log --oneline -3 origin/main-green && git log --oneline -12 origin/main && git show --stat 6ea566c 220b90c | head -60
+< 8e6d2a7 Merge pull request #154 from tacplus-dev/looper/mr-cloud-151 b283f50 STATE.md: tacplus-dev/build's CI copy at looper 3056112 (#151) 172acf8 tacplus-dev/build's CI copy at looper 3056112, whose image skips retired release lines (#151) 6ea566c Cut-over, first change: the looper VMs, the check ...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash /usr/local/bin/repo-looper --help 2>&1 | head -80; file /usr/local/bin/repo-looper
+< repo-looper: the looper of one tacplus-dev repository. It runs in the looper container, as jobs of the GitLab looper pipeline, and only while the repository has work: a job per issue, its report, and a manager per repository, which alone merges to its main (looper#70).    repo-looper --repo NAME --i...
+Reading the code: the `project` role this needs is on main (#157), not yet on main-green. Checking how `--land` picks its commits before writing the change.
+> Bash grep -n 'main-green' /usr/local/bin/repo-looper | head -40
+< 702:# manager merges. Loopers build on main-green (looper#249): on a looper VM a 703:# report starts at origin/main-green, the last commit the rolling check of main 711:  if [[ -n "${LOOPER_VM:-}" ]] && git -C "$CHECKOUT" ls-remote --exit-code origin refs/heads/main-green >/dev/null 2>&1 && 712:    ...
+> Bash sed -n 1350,1420p /usr/local/bin/repo-looper; sed -n 960,1000p /usr/local/bin/repo-looper
+< # On a looper VM a report's --land opens a merge request instead of queueing a # land with the manager (tacplus-dev/roadmap decisions/agentic-dev-flow-2026-11-25.md, # step 4 of the flow; the panel's items 3, 5, 6 and 13). Its own commits (those # since its branch left main) are rebased onto main-gr...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash gh issue view 157 --repo tacplus-dev/cloud --json state,labels,title; gh api repos/tacplus-dev/cloud/commits/main/status --jq '.state, (.statuses[]|[.context,.state,.description]|@tsv)' 2>&1 | head; gh api repos/tacplus-dev/cloud/commits/main/check-runs --jq '.check_runs[]|[.name,.status,.conclusion...
+< {"labels":[{"id":"LA_kwDOVgvON88AAAADAwaDqw","name":"approved","description":"Approved by someone with write access; the repository's looper works it","color":"0E8A16"},{"id":"LA_kwDOVgvON88AAAADAwaEHQ","name":"feature","description":"New behaviour: needs design, approval and a ROADMAP.md entry; shi...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash git merge -q --no-edit origin/main && git log --oneline -3 && grep -n 'project' modules/projects/ci/reserved-vms.tf | head -60
+< Exit code 128 Committer identity unknown  *** Please tell me who you are.  Run    git config --global user.email "you@example.com"   git config --global user.name "Your Name"  to set your account's default identity. Omit --global to set the identity only in this repository.  fatal: empty ident name ...
+> Bash git log -3 --format='%an <%ae> | %cn <%ce>' ; git config -l | grep -i user
+< root <root@looper-vm-tacplus-dev-dp8b.us-central1-b.c.tacplus-ci.internal> | root <root@looper-vm-tacplus-dev-dp8b.us-central1-b.c.tacplus-ci.internal> tacplus-merger[bot] <362487963+tacplus-merger[bot]@users.noreply.github.com> | GitHub <noreply@github.com> tacplus-looper[bot] <tacplus-looper[bot]@...
+> Bash git config user.name 'tacplus-looper[bot]' && git config user.email 'tacplus-looper[bot]@users.noreply.github.com' && git merge -q --no-edit origin/main && git log --oneline -3 && grep -n 'project' modules/projects/ci/reserved-vms.tf | head -60
+< 62da757 Merge remote-tracking branch 'origin/main' into looper/cloud-162 4e717d3 ROADMAP: #162, inherited from tacplus-dev/looper#385 (looper#264) 6ea566c Cut-over, first change: the looper VMs, the check machines and the merger out (#157) 5:# and 8): the rolling check of main, per heavy project and...
+Merged main (it has the project role) into my branch; now reading how the model token's reader includes the project machine.
+> Bash sed -n 1,70p modules/projects/ci/reserved-vms.tf | sed -n 20,40p; sed -n 1,100p modules/projects/ci/looper-vms.tf | sed -n 10,20p; grep -n 'looper_model_token\|looper-model-token' -r modules stacks README.md STATE.md
+< # Each runs as its own account, <name>, keyless, which may write logs and sign with its machine's GitHub App key alone # (github-apps.tf's local.app_signers): tacplus-manager until tacplus-check and tacplus-merger exist (the hub, for Jody, # 2026-11-25: no new App to go live; no looper VM signs with...
+> Bash sed -n 48,95p modules/projects/ci/looper-vms.tf; sed -n 1300,1420p stacks/ci/tests/plan.tftest.hcl
+<   depends_on = [google_service_account.looper_vm] }  # The model token the looper VMs read: a static secret for now (decision point 11; later the cluster issues VMs # tokens by their cloud identity). Made with no version: its value is never in this repository, a plan or the state. # A version is add...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash grep -n 'model_token_readers' -r modules; grep -n '^run "' stacks/ci/tests/plan.tftest.hcl | head -80; ls stacks/ci/tests; cat gates.yaml | head -40; ls ci
+< modules/projects/ci/looper-vms.tf:31:  model_token_readers = concat([for k in sort(keys(var.looper_vms)) : local.looper_vm_member[k]], [for k in sort(keys(local.reserved_vm_project)) : local.reserved_vm_member[k]]) modules/projects/ci/looper-vms.tf:72:  count      = length(local.model_token_readers)...
+> Bash which tofu terraform; ls bin 2>&1; sed -n 1013,1030p stacks/ci/tests/plan.tftest.hcl; sed -n 1120,1135p stacks/ci/tests/plan.tftest.hcl; sed -n 460,480p stacks/ci/tests/plan.tftest.hcl; sed -n 885,900p stacks/ci/tests/plan.tftest.hcl
+< ls: cannot access 'bin': No such file or directory run "reserved_vms" {   command = plan   module {     source = "../../modules/projects/ci"   }   variables {     project_id      = "tacplus-ci"     name            = "tacplus ci"     folder          = "folders/222"     billing_account = "000000-11111...
+= thinking_tokens
+= thinking_tokens
+> Bash grep -rn 'secret_version\|secretmanager' ci/*.sh tests/*.sh | head -20; ls tests
+< ci/policy.sh:39:#     secretmanager and cloudquotas viewer, serviceusage.serviceUsageConsumer), in a member, a member list or a policy ci/policy.sh:80:# writes, and reads no secret's value (secretmanager.viewer: names and versions' metadata, never accessor); ci/policy.sh:83:audit_roles=(roles/comput...
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash sed -n 110,125p modules/projects/ci/reserved-vms.tf; sed -n 26,32p modules/projects/ci/looper-vms.tf
+<   }   depends_on = [google_service_account.reserved_vm] }  # The project machine reads what the audit reads (#157): it may become hub-audit, whose roles are read-only (hub-audit.tf, # ci/policy.sh), for the hub's report; nothing of its own. resource "google_service_account_iam_member" "reserved_vm_a...
+Writing the plan tests first (they should fail: no `looper_codex_token` resources yet).
+> Edit /var/lib/looper-cache/work/cloud/issues/162/stacks/ci/tests/plan.tftest.hcl
+< The file /var/lib/looper-cache/work/cloud/issues/162/stacks/ci/tests/plan.tftest.hcl has been updated successfully.
+> Edit /var/lib/looper-cache/work/cloud/issues/162/stacks/ci/tests/plan.tftest.hcl
+< The file /var/lib/looper-cache/work/cloud/issues/162/stacks/ci/tests/plan.tftest.hcl has been updated successfully.
+= thinking_tokens
+= thinking_tokens
+> Bash sed -n 233,260p stacks/ci/tests/plan.tftest.hcl | cut -c1-200; grep -n 'project_vm\|reserved' stacks/ci/tests/plan.tftest.hcl | sed -n 1,30p | cut -c1-220
+< run "ci" {   command = plan   module {     source = "../../modules/projects/ci"   }   variables {     project_id      = "tacplus-ci"     name            = "tacplus ci"     folder          = "folders/222"     billing_account = "000000-111111-222222"     region          = "us-central1"     zone       ...
+= thinking_tokens
+= thinking_tokens
+> Bash python3 - <<'EOF' p='stacks/ci/tests/plan.tftest.hcl' s=open(p).read() old='''  # Without looper VMs (#108), no VM, no account, and no grant: the kicker resizes nothing, nobody reads the model token.   assert {     condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && lengt...
+< (Bash completed with no output)
+= thinking_tokens
+= thinking_tokens
+> Bash head -40 ci/tools.sh
+< #!/usr/bin/env bash # Copyright (c) 2026 Jody Scott # SPDX-License-Identifier: Apache-2.0 # # The pipeline's tools, each pinned by version and by the SHA-256 of its release download or of our reproducible build, # into bin/ (the lint job's artifact; none holds a secret). A download or build whose ch...
+= thinking_tokens
+= thinking_tokens
+> Edit /var/lib/looper-cache/work/cloud/issues/162/modules/projects/ci/reserved-vms.tf
+< The file /var/lib/looper-cache/work/cloud/issues/162/modules/projects/ci/reserved-vms.tf has been updated successfully.
+> Bash sed -n 36,40p modules/projects/ci/reserved-vms.tf; grep -n 'looper_model_token\|secret' tests/*.sh ci/*.sh | grep -v 'secret_version\|hub-audit\|security' | head -20
+< # (the audit's reads, read-only, hub-audit.tf), and signs with the merger's key, tacplus-merger: a model-running # machine with the bypass of main's ruleset, deliberately (variables.tf, reserved_vms), until a dedicated identity # replaces it when the gate returns for the release.  locals { tests/api...
+= thinking_tokens
+= thinking_tokens
+> Bash python3 - <<'EOF' p='modules/projects/ci/reserved-vms.tf' s=open(p).read() old="settings, ci_cpus and ci_disks). Its account writes logs, reads the model token (looper-vms.tf), may become hub-audit\n" assert s.count(old)==1 s=s.replace(old,"settings, ci_cpus and ci_disks). Its account writes logs, r...
+< # Code session with Remote Control; its sign-in is Jody's, never this pipeline's). On demand, never spot, at 1 while it # has an image, as the merger's. Its cache, the parent's state and the hub's, is a disk of its own, <name>-data, apart # from the VM (its boot disk is only the OS's): attached as l...
+Rewrapping that comment, then documenting the secret in README's project-machine section.
+> Bash python3 - <<'EOF' p='modules/projects/ci/reserved-vms.tf' s=open(p).read() old="""# settings, ci_cpus and ci_disks). Its account writes logs, reads the model token (looper-vms.tf) and Codex's credential # for its reviews (looper-codex-token, its reader alone, #162), may become hub-audit # (the audit...
+< ### The project machine  #157; `decisions/project-looper-2026-12-02.md` (tacplus-dev/roadmap, Jody 2026-12-02). `project`, a reserved machine of role `project`: tac.plus's one machine, which replaces the looper VMs, the merger and both check machines. A c4a-standard-16, on demand, always on (its gro...
+> Bash python3 - <<'EOF' p='README.md' s=open(p).read() old="""the release. Its container is given the merger's settings (`LOOPER_MERGER_*`, `LOOPER_ORG`), so `looper-token mint merger` signs as it. """ new=old+""" Codex's credential for the project looper's reviews (#162, tacplus-dev/looper#385: a model o...
+< 7:# them (tests/hosting_test.sh); README.md, which the tests read, and any other path stay full's. The sets are chosen 80:for f in README.md stacks/dev/main.tf tests/ci_test.sh ci/checks.sh gates.yaml docs/x.md; do 83:[ "$(gates PROPOSALS.md README.md)" = full ] && ok "a docs change with README.md r...
+= thinking_tokens
+= thinking_tokens
+> Bash grep -n '120\|length\|width' ci/lint.sh | head; git diff | grep '^+' | awk '{ if (length($0)-1 > 120) print length($0)-1": "substr($0,1,60)}'
+< 121: +added while the machine runs is taken with no restart; with 121: +  # Without looper VMs (#108), no VM, no account, and no gr 460: +    condition     = length(google_compute_instance_group_ma 191: +    error_message = "Without looper VMs, the plan makes one 493: +    condition     = { for k, m...
+> Bash python3 - <<'EOF' for p,old,new in [  ('README.md',"""`looper-vm project` reads its latest version for each review (looper's `LOOPER_PROJECT_CODEX_SECRET`), so a version added while the machine runs is taken with no restart; with no version, or no access, each review is skipped and says so. ""","""`...
+<  README.md                           | 10 ++++++++++  modules/projects/ci/reserved-vms.tf | 40 +++++++++++++++++++++++++++++++++----  stacks/ci/tests/plan.tftest.hcl     | 19 ++++++++++++------  3 files changed, 59 insertions(+), 10 deletions(-)
+= thinking_tokens
+= thinking_tokens
+> Bash grep -n 'secretAccessor\|secret' ci/policy.sh | head; /usr/local/bin/looper-trace check 2>&1 | tail -5
+< 39:#     secretmanager and cloudquotas viewer, serviceusage.serviceUsageConsumer), in a member, a member list or a policy 40:#     document: it never writes, and never reads a secret's value; the one exception the cluster autoscaler's log (#85, 45:#     hold a secret; and its registries role (#115),...
+= thinking_tokens
+= thinking_tokens
+> Bash git add -A && git commit -q -F - <<'EOF' looper-codex-token: Codex's credential for the project looper's reviews, read by the project machine alone (#162)  tacplus-dev/looper#385 has Codex, a model of another vendor, review each change before the project machine (looper-vm project) commits it. Codex...
+< b342c62 looper-codex-token: Codex's credential for the project looper's reviews, read by the project machine alone (#162) 62da757 Merge remote-tracking branch 'origin/main' into looper/cloud-162 4e717d3 ROADMAP: #162, inherited from tacplus-dev/looper#385 (looper#264) [2026-12-03T03:23:28Z] checkpoi...
+Committed and checkpointed; starting the local build (full gates) detached.
+> Bash nohup /usr/local/bin/repo-looper --repo cloud --issue 162 --build > /tmp/build162.log 2>&1 & echo $!
+< 1807512
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+= thinking_tokens
+> Bash sleep 240; cat /tmp/build162.log | tail -5
+< <tool_use_error>Blocked: sleep 240 followed by: cat /tmp/build162.log tail -5. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</too...
+> Bash timeout 590 bash -c 'while kill -0 1807512 2>/dev/null; do sleep 10; done'; tail -5 /tmp/build162.log
+= task_started
+= task_notification
+< [2026-12-03T03:23:34Z] checkpoint of #162 (a build) pushed to looper/cloud-162:  6 files changed, 353 insertions(+), 10 deletions(-) [2026-12-03T03:23:34Z] build requested: cloud b342c62, the gates full (README.md matches no gate set) the local build of cloud b342c62, the gates full on base 6ea566c,...
+> Bash timeout 590 bash -c 'while kill -0 1807512 2>/dev/null; do sleep 10; done'; tail -3 /tmp/build162.log
+= task_started
+= task_notification
+< the local build of cloud b342c62, the gates full on base 6ea566c, in the build image it pins, on this looper VM: its full log is /var/lib/looper-cache/work/cloud/runs/20261203T031945Z-issue-162/builds/20261203T032334Z-1025732277.log it is waiting for a build slot: all 2 of this looper VM's (LOOPER_V...
+> Bash timeout 590 bash -c 'while kill -0 1807512 2>/dev/null; do sleep 10; done'; tail -3 /tmp/build162.log; tail -5 /var/lib/looper-cache/work/cloud/runs/20261203T031945Z-issue-162/builds/20261203T032334Z-1025732277.log
+= task_started
+= task_notification
+< it is waiting for a build slot: all 2 of this looper VM's (LOOPER_VM_BUILDS) are taken: fleet-seatrials#129 3f60617, looper#382 400eb87 [2026-12-03T03:33:35Z] waiting for the local build's verdict: running since 10m [2026-12-03T03:43:35Z] waiting for the local build's verdict: running since 20m stil...
+> Bash timeout 590 bash -c 'while kill -0 1807512 2>/dev/null; do sleep 10; done'; tail -2 /tmp/build162.log; tail -3 /var/lib/looper-cache/work/cloud/runs/20261203T031945Z-issue-162/builds/20261203T032334Z-1025732277.log
+= task_started
+= task_notification
+< [2026-12-03T03:43:35Z] waiting for the local build's verdict: running since 20m [2026-12-03T03:53:35Z] waiting for the local build's verdict: running since 30m still waiting for a build slot: 2245s so far still waiting for a build slot: 2305s so far still waiting for a build slot: 2365s so far
+You've hit your weekly limit · resets Dec 6, 3am (UTC)
+= success: You've hit your weekly limit · resets Dec 6, 3am (UTC)
+= usage: {"claude-opus-5-5":{"inputTokens":70,"outputTokens":13410,"cacheReadInputTokens":2290438,"cacheCreationInputTokens":75931,"webSearchRequests":0,"costUSD":1.3340155999999999,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":3753,"canonicalModel":"claude-opus-5-5","provider":"firstParty","costBasis":"list"}}
