@@ -389,18 +389,13 @@ output "tac_plus_zone" {
     tacplus-dev/fleet-seatrials#99); its name
     servers, in apply:dev's outputs, are what the registrar (GoDaddy) is given.
   EOT
-  value = {
-    zone   = "tac-plus"
-    domain = "tac.plus."
-
-    # The site (GitHub Pages, tacplus-dev/website), as tacplus.dev's zone has it (Jody, 2026-12-03: "tac.plus needs to
-    # work"): the first hostnames of the move. The deployments' hostnames follow in step 2.
-    records = [
-      { name = "tac.plus.", type = "A", ttl = 3600, rrdatas = ["185.199.108.153", "185.199.109.153", "185.199.110.153", "185.199.111.153"] },
-      { name = "tac.plus.", type = "AAAA", ttl = 3600, rrdatas = ["2606:50c0:8000::153", "2606:50c0:8001::153", "2606:50c0:8002::153", "2606:50c0:8003::153"] },
-      { name = "www.tac.plus.", type = "CNAME", ttl = 3600, rrdatas = ["tacplus-dev.github.io."] },
-    ]
-  }
+  # The site (GitHub Pages, tacplus-dev/website), as tacplus.dev's zone has it (Jody, 2026-12-03: "tac.plus needs to
+  # work"): the first hostnames of the move. The deployments' hostnames follow in step 2.
+  value = { zone = "tac-plus", domain = "tac.plus.", records = [
+    { name = "tac.plus.", type = "A", ttl = 3600, rrdatas = ["185.199.108.153", "185.199.109.153", "185.199.110.153", "185.199.111.153"] },
+    { name = "tac.plus.", type = "AAAA", ttl = 3600, rrdatas = ["2606:50c0:8000::153", "2606:50c0:8001::153", "2606:50c0:8002::153", "2606:50c0:8003::153"] },
+    { name = "www.tac.plus.", type = "CNAME", ttl = 3600, rrdatas = ["tacplus-dev.github.io."] },
+  ] }
 }
 
 output "cos_arm64_image" {
