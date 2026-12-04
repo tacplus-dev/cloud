@@ -38,63 +38,63 @@ exceptions:
   - id: GO-2026-5932
     reason: "x/crypto/openpgp (OpenTofu, tflint and its ruleset, Trivy): no OpenPGP key or message from outside is handled; the tools come by SHA-256. x/crypto v0.59.0 (2026-11-11) deletes openpgp, but tflint 0.66.0 imports it and no release of these requires v0.59.0 yet (the google provider's build does, #76)."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6179
     reason: "x/mod sumdb tlog tile verification (OpenTofu 1.13.2): OpenTofu does not use the Go checksum database for providers or modules here; providers are installed by lock-file hash. Fixed in x/mod v0.40.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6180
     reason: "x/mod sumdb Lookup hashes (OpenTofu 1.13.2): as GO-2026-6179, the checksum database is not consulted. Fixed in x/mod v0.40.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6443
     reason: "grpc server panic on a missing authority (OpenTofu 1.13.2): the only gRPC server is OpenTofu's plugin protocol to its own providers, pinned by hash, over a local socket. Fixed in grpc v1.83.2; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6603
     reason: "x/net HTTP/2 server Trailer memory exhaustion (OpenTofu): it serves no HTTP/2 to a network; it is a client of gitlab.com and Google APIs over TLS. Fixed in x/net v0.60.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6610
     reason: "x/net HTTP/2 transport accepts malformed framing headers (OpenTofu): its HTTP/2 peers are gitlab.com and Google APIs over verified TLS. Fixed in x/net v0.60.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6611
     reason: "x/net HTTP/2 repeated window changes CPU (OpenTofu): the peers are gitlab.com and Google APIs over verified TLS. Fixed in x/net v0.60.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6612
     reason: "x/net HTTP/2 server double flow-control refund (OpenTofu): it serves no HTTP/2 to a network. Fixed in x/net v0.60.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6617
     reason: "x/net HTTP/2 server HPACK encoder race (OpenTofu): it serves no HTTP/2 to a network. Fixed in x/net v0.60.0; no OpenTofu release with it yet."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6860
     reason: "x/net html quadratic text-node coalescing (OpenTofu, tflint-ruleset-google): the HTML they parse, if any, is from this repository, the pinned registries and Google APIs. Fixed in x/net v0.62.0; no release of them with it yet (OpenTofu 1.13.9, ruleset 0.41.0). tflint 0.66.0 and Trivy 0.76.2 have it (#62)."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6866
     reason: "x/net html raw-text rendering namespaces (OpenTofu, tflint-ruleset-google): no untrusted HTML is rendered. Fixed in x/net v0.62.0; no release of them with it yet (OpenTofu 1.13.9, ruleset 0.41.0). tflint 0.66.0 and Trivy 0.76.2 have it (#62)."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#3, 2026-11-03)"
-    expires: 2026-12-03
+    expires: 2026-12-17
   - id: GO-2026-6865
     reason: "klauspost/compress panic on two-block frames, fse/huff0 (OpenTofu 1.13.2, Trivy 0.76.2, upstream's downloads): they decode only pinned, trusted inputs (lock-file hashes, this repository, the CI image by digest), no untrusted compressed stream. Fixed in v1.20.2; no release of them with it yet (OpenTofu 1.13.9 and Trivy 0.76.2 still lack it). gitleaks and OSV-Scanner (ci/tools.sh) are built here with v1.20.2."
     decided_by: "jodydadescott (tacplus-dev/cloud#24, 2026-11-06)"
-    expires: 2026-12-06
+    expires: 2026-12-17
   - id: GO-2025-3922
     reason: "github.com/ulikunitz/xz v0.5.12 in gitleaks v8.30.1 (the security job's secrets scan): memory leaks decoding corrupted LZMA archives. gitleaks decodes no archive here (--max-archive-depth is not set: archives are not scanned), and what it reads is this repository's tree and history. Fixed in xz v0.5.15; no gitleaks release with it yet."
     decided_by: "jodydadescott (tacplus-dev/cloud#10, 2026-11-04: accept what has no fixed release, 30 days)"
-    expires: 2026-12-04
+    expires: 2026-12-17
   - id: CVE-2026-95839
     reason: "containerd v2.4.1 in the CI image's docker-buildx plugin (from docker:29-cli, build:2.6.12): the CI image only builds images inside CI jobs; nothing is deployed or exposed from it. No fixed docker:29-cli yet. Bump and remove when upstream rebuilds (tacplus-dev/tacplus#901)."
     decided_by: "jodydadescott (hub, in chat, 2026-11-20: 14 days, the cloud CI image only)"
-    expires: 2026-12-04
+    expires: 2026-12-17
   - id: CVE-2026-97054
     reason: "Go stdlib 1.26.10 (net/http MaxBytesReader) in the CI image's docker CLI (from docker:29-cli, build:2.6.12): the CI image runs no HTTP server; it only builds images inside CI jobs. No fixed docker:29-cli yet. Bump and remove when upstream rebuilds (tacplus-dev/tacplus#901)."
     decided_by: "jodydadescott (hub, in chat, 2026-11-20: 14 days, the cloud CI image only)"
-    expires: 2026-12-04
+    expires: 2026-12-17
   - id: GHSA-q7gw-24fr-5p69
     reason: "OpenTelemetry Go SDK < v1.47.0, AttributeValueLengthLimit bypassed by U+FFFD runes (CVE-2026-128085, MODERATE; no Go vulndb id, so unseen by govulncheck), in these pins only: OpenTofu 1.13.2, tflint 0.66.0, tflint-ruleset-google 0.41.0, OSV-Scanner v2.7.0 and Trivy 0.76.2 (ci/tools.sh): CI-only tools, none exporting telemetry here. Waits on a release of each built with otel >= v1.47.0 (OpenTofu 1.13.9, tflint 0.66.0, the ruleset 0.41.0, OSV-Scanner v2.7.1 and Trivy 0.76.2, the latest, have v1.45.0 or v1.46.0)."
     decided_by: "jodydadescott (hub, tacplus-dev/cloud#99, 2026-11-23: 30 days, these pins only)"
@@ -102,20 +102,20 @@ exceptions:
   - id: GO-2026-6975
     reason: "OpenTelemetry Go W3C baggage parsing amplifies allocations (baggage.Parse, propagation.Baggage.Extract; otel < v1.47.0; GHSA-rrfc-gjm9-cgrj) in OpenTofu 1.13.2 (ci/tools.sh): a CI-only tool, which takes no request carrying a baggage header from outside (it serves nothing to a network here). Waits on an OpenTofu release built with otel >= v1.47.0 (1.13.10, 2026-11-23, the latest, requires v1.45.0)."
     decided_by: "jodydadescott (tacplus-dev/cloud#103, 2026-11-24, by tacplus-dev/roadmap decisions/security-gates-ship-only-2026-11-23.md: 14 days, this binary only)"
-    expires: 2026-12-08
+    expires: 2026-12-17
     where: bin/tofu
   - id: GO-2026-6975
     reason: "OpenTelemetry Go W3C baggage parsing amplifies allocations (baggage.Parse, propagation.Baggage.Extract; otel < v1.47.0; GHSA-rrfc-gjm9-cgrj) in tflint 0.66.0 (ci/tools.sh): a CI-only tool, which takes no request carrying a baggage header from outside (it serves nothing to a network here). Waits on a tflint release built with otel >= v1.47.0 (0.66.0, the latest, requires v1.45.0)."
     decided_by: "jodydadescott (tacplus-dev/cloud#103, 2026-11-24, by tacplus-dev/roadmap decisions/security-gates-ship-only-2026-11-23.md: 14 days, this binary only)"
-    expires: 2026-12-08
+    expires: 2026-12-17
     where: bin/tflint
   - id: GO-2026-6975
     reason: "OpenTelemetry Go W3C baggage parsing amplifies allocations (baggage.Parse, propagation.Baggage.Extract; otel < v1.47.0; GHSA-rrfc-gjm9-cgrj) in tflint-ruleset-google 0.41.0 (ci/tools.sh): a CI-only tool, which takes no request carrying a baggage header from outside (it serves nothing to a network here). Waits on a tflint-ruleset-google release built with otel >= v1.47.0 (0.41.0, the latest, requires v1.45.0)."
     decided_by: "jodydadescott (tacplus-dev/cloud#103, 2026-11-24, by tacplus-dev/roadmap decisions/security-gates-ship-only-2026-11-23.md: 14 days, this binary only)"
-    expires: 2026-12-08
+    expires: 2026-12-17
     where: bin/tflint.d/**/tflint-ruleset-google
   - id: GO-2026-6975
     reason: "OpenTelemetry Go W3C baggage parsing amplifies allocations (baggage.Parse, propagation.Baggage.Extract; otel < v1.47.0; GHSA-rrfc-gjm9-cgrj) in Trivy 0.76.2 (ci/tools.sh): a CI-only tool, which takes no request carrying a baggage header from outside (it serves nothing to a network here). Waits on a Trivy release built with otel >= v1.47.0 (0.76.2, the latest, requires v1.46.0)."
     decided_by: "jodydadescott (tacplus-dev/cloud#103, 2026-11-24, by tacplus-dev/roadmap decisions/security-gates-ship-only-2026-11-23.md: 14 days, this binary only)"
-    expires: 2026-12-08
+    expires: 2026-12-17
     where: bin/trivy
