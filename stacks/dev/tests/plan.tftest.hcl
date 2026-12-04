@@ -249,7 +249,7 @@ run "dev" {
     quota_contact  = "jody@example.com"
     ghcr_cache     = { repository = "ghcr", days = 14 }
     crates_cache   = { image = "docker.io/library/nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333", days = 30, max_instances = 3 }
-    tac_plus_zone  = { zone = "tac-plus", domain = "tac.plus." }
+    tac_plus_zone  = { zone = "tac-plus", domain = "tac.plus.", records = [{ name = "tac.plus.", type = "A", ttl = 3600, rrdatas = ["192.0.2.10"] }, { name = "www.tac.plus.", type = "CNAME", ttl = 3600, rrdatas = ["site.example."] }] }
     package_caches = { go = "go", maven = "maven", days = 14, namespaces = ["ci"] }
   }
 
@@ -499,14 +499,19 @@ run "dev" {
     condition     = output.zone.name_servers == google_dns_managed_zone.zone.name_servers && output.gateway_address.address == google_compute_global_address.gateway.address
     error_message = "The module does not give the zone's name servers, the registrar's values, and the gateway's address."
   }
-  # tac.plus's zone (#145): beside tacplus.dev's, DNSSEC on as it has, and empty but for what Cloud DNS writes (SOA, NS).
+  # tac.plus's zone (#145): beside tacplus.dev's, DNSSEC on as it has; it holds its own records (below) and what Cloud DNS writes (SOA, NS).
   assert {
     condition     = google_dns_managed_zone.tac_plus[0].name == "tac-plus" && google_dns_managed_zone.tac_plus[0].dns_name == "tac.plus." && google_dns_managed_zone.tac_plus[0].visibility == "public" && google_dns_managed_zone.tac_plus[0].dnssec_config[0].state == "on" && google_dns_managed_zone.tac_plus[0].labels == tomap({ managed-by = "tacplus-dev-cloud" }) && google_dns_managed_zone.tac_plus[0].project == "tacplus-dev"
     error_message = "tac.plus's zone is not tac-plus for tac.plus in tacplus-dev, public, with DNSSEC, labelled as this pipeline's."
   }
   assert {
     condition     = alltrue([for r in concat(values(google_dns_record_set.copied), values(google_dns_record_set.gateway), values(google_dns_record_set.delegation)) : r.managed_zone == "tacplus-dev"])
-    error_message = "A record is written in tac.plus's zone: it holds only Cloud DNS's SOA and NS until the hostnames move (step 2)."
+    error_message = "A record of tacplus.dev's zone is written in tac.plus's zone."
+  }
+  # tac.plus's own records: the ones given, each one record set in its zone, and no other.
+  assert {
+    condition     = jsonencode({ for k, r in google_dns_record_set.tac_plus : k => [r.managed_zone, r.name, r.type, r.ttl, r.rrdatas] }) == jsonencode({ for r in var.tac_plus_zone.records : "${r.name} ${r.type}" => ["tac-plus", r.name, r.type, r.ttl, r.rrdatas] })
+    error_message = "tac.plus's zone does not hold exactly the records given for it, each in the zone tac-plus."
   }
   assert {
     condition     = output.tac_plus_zone == { name = "tac-plus", domain = "tac.plus.", name_servers = google_dns_managed_zone.tac_plus[0].name_servers }

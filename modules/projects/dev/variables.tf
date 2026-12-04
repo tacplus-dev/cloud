@@ -101,8 +101,20 @@ variable "tac_plus_zone" {
   type = object({
     zone   = string
     domain = string
+
+    # The site's records in it (the move's first hostnames: the site, GitHub Pages), each one record set.
+    records = optional(list(object({
+      name    = string
+      type    = string
+      ttl     = number
+      rrdatas = list(string)
+    })), [])
   })
   default = null
+  validation {
+    condition     = var.tac_plus_zone == null ? true : alltrue([for r in var.tac_plus_zone.records : r.name == var.tac_plus_zone.domain || endswith(r.name, ".${var.tac_plus_zone.domain}")])
+    error_message = "A record of tac_plus_zone is not in its domain."
+  }
 }
 
 variable "cluster_pipeline" {

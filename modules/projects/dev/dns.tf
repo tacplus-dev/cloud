@@ -105,3 +105,15 @@ resource "google_dns_managed_zone" "tac_plus" {
   }
   depends_on = [terraform_data.iam_ready]
 }
+
+# The site's records in tac.plus's zone (Jody, 2026-12-03: "tac.plus needs to work"): the apex and www to GitHub Pages,
+# as tacplus.dev's zone has them. One record set each.
+resource "google_dns_record_set" "tac_plus" {
+  for_each     = var.tac_plus_zone == null ? {} : { for r in var.tac_plus_zone.records : "${r.name} ${r.type}" => r }
+  project      = google_project.dev.project_id
+  managed_zone = google_dns_managed_zone.tac_plus[0].name
+  name         = each.value.name
+  type         = each.value.type
+  ttl          = each.value.ttl
+  rrdatas      = each.value.rrdatas
+}

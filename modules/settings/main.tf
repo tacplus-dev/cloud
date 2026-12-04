@@ -384,11 +384,23 @@ output "zone" {
 output "tac_plus_zone" {
   description = <<-EOT
     tac.plus's zone, in the dev project, written only by this pipeline (#145, step 1 of the move to tac.plus; Jody,
-    2026-12-01: "zone first is the right call"), beside tacplus.dev's, which it does not change. It holds only the SOA
-    and NS Cloud DNS writes until the hostnames move to it (step 2, after tacplus-dev/fleet-seatrials#99); its name
+    2026-12-01: "zone first is the right call"), beside tacplus.dev's, which it does not change. It holds the site's records (GitHub Pages:
+    the apex and www) and what Cloud DNS writes (SOA, NS); the deployments' hostnames move to it in step 2 (after
+    tacplus-dev/fleet-seatrials#99); its name
     servers, in apply:dev's outputs, are what the registrar (GoDaddy) is given.
   EOT
-  value       = { zone = "tac-plus", domain = "tac.plus." }
+  value = {
+    zone   = "tac-plus"
+    domain = "tac.plus."
+
+    # The site (GitHub Pages, tacplus-dev/website), as tacplus.dev's zone has it (Jody, 2026-12-03: "tac.plus needs to
+    # work"): the first hostnames of the move. The deployments' hostnames follow in step 2.
+    records = [
+      { name = "tac.plus.", type = "A", ttl = 3600, rrdatas = ["185.199.108.153", "185.199.109.153", "185.199.110.153", "185.199.111.153"] },
+      { name = "tac.plus.", type = "AAAA", ttl = 3600, rrdatas = ["2606:50c0:8000::153", "2606:50c0:8001::153", "2606:50c0:8002::153", "2606:50c0:8003::153"] },
+      { name = "www.tac.plus.", type = "CNAME", ttl = 3600, rrdatas = ["tacplus-dev.github.io."] },
+    ]
+  }
 }
 
 output "cos_arm64_image" {
