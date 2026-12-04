@@ -1362,6 +1362,15 @@ run "project_vm" {
     error_message = "The project machine's account does not read the model token (its one reader with no looper VM, its adder kept) or write logs."
   }
   assert {
+    condition     = google_secret_manager_secret.codex_auth.secret_id == "codex-auth" && google_secret_manager_secret.codex_auth.replication[0].user_managed[0].replicas[0].location == "us-central1" && toset(keys(google_secret_manager_secret_iam_binding.codex_auth_reader)) == toset(["roles/secretmanager.secretAccessor", "roles/secretmanager.viewer"]) && alltrue([for b in google_secret_manager_secret_iam_binding.codex_auth_reader : b.members == toset(["serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"])])
+    error_message = "Only the project machine must access and describe codex-auth versions."
+  }
+  assert {
+    condition     = google_secret_manager_secret_iam_binding.codex_auth_adder.role == "roles/secretmanager.secretVersionAdder" && google_secret_manager_secret_iam_binding.codex_auth_adder.members == toset(["serviceAccount:cloud-admin-pipeline@tacplus-bootstrap.iam.gserviceaccount.com"])
+    error_message = "Only the cloud pipeline is granted codex-auth version addition."
+  }
+
+  assert {
     condition     = toset(keys(google_service_account_iam_member.reserved_vm_audit)) == toset(["project"]) && google_service_account_iam_member.reserved_vm_audit["project"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.reserved_vm_audit["project"].member == "serviceAccount:project@tacplus-ci.iam.gserviceaccount.com" && google_service_account_iam_member.reserved_vm_audit["project"].service_account_id == google_service_account.hub_audit.name
     error_message = "The project machine's account may not become hub-audit (the audit's reads), or another may."
   }
