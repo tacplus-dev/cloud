@@ -116,3 +116,5 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-12-01 looper issue check-tacplus does not start while its check is needed (tacplus main unchecked since 2026-11-29), and a re-pin replaces a running check machine (#143)
 - 2026-12-01 looper issue A Cloud DNS zone for tac.plus, beside tacplus.dev's (step 1 of the move to tac.plus) (#145)
 - 2026-12-02 looper issue Tag releases (<repo>/vX.Y.Z) publish to a tacplus-ci Artifact Registry through a provider for build's protected tags (tacplus#223) (#148)
+
+- 2026-12-04 looper#385: Add the project machine’s Codex credential secret and pipeline version writer.

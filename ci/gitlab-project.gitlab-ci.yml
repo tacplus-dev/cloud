@@ -236,6 +236,19 @@ apply:ci:
   needs: [tools, plan:ci]
   variables: { STACK: ci }
 
+# Serialize comparisons and writes, after the secret and its IAM exist.
+codex-auth:
+  extends: .gcp
+  stage: gitlab
+  needs: [apply:ci]
+  resource_group: codex-auth
+  rules:
+    - if: $CLOUD_AUDIT == "true"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
+  script:
+    - cd src && if [ -z "${CODEX_AUTH_JSON_B64:-}" ]; then ci/codex-auth.sh; else source ci/lib.sh && ci_gcp && ci/codex-auth.sh; fi
+
 plan:dev:
   extends: .plan
   stage: projects

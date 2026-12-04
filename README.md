@@ -1263,6 +1263,11 @@ container starts, the containers it starts through the socket (the builds, on Do
 VM's metadata server, and so from its account's tokens (#111; the panel's finding 5): one rule in `DOCKER-USER` refuses
 every TCP port of 169.254.169.254 but DNS's; if it cannot be made, nothing starts.
 
+The project machine also reads `codex-auth` in `tacplus-ci`: its latest version is the base64 of Codex's
+`auth.json`. This repository's protected, masked GitLab variable `CODEX_AUTH_JSON_B64` supplies it; the pipeline
+adds a version only when it changes. To replace it, set the variable again and run the protected main pipeline.
+The value never enters OpenTofu state.
+
 The VM's account `looper-vm-<repo>`, keyless, writes logs, reads the secret `looper-model-token` and no other, signs
 with `tacplus-looper`'s key (never `tacplus-manager`'s), and resizes its own group alone (the custom role
 `looperVmResizer`: an instance group's get and update, conditioned on the group's name). The kicker's jobs (the looper
