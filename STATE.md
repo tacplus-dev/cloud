@@ -1,6 +1,8 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by the looper (#152).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-04.
+
+- The project machine reads `codex-auth` in tacplus-ci; the protected main pipeline copies the masked GitLab variable `CODEX_AUTH_JSON_B64` into a new version only on change (looper#385). No value enters OpenTofu state.
 
 - **Version / line:** unreleased (main); no tacplus floor (OpenTofu and shell, no tacplus build). CI image
   `ghcr.io/tacplus-dev/tacplus/build:20261202-7b5a97d` by digest, the 2.8 line's dated build tag (#152: the newest
