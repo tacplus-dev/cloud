@@ -85,6 +85,11 @@ try_build() {
 commit=$(sed -n 's/^ *build_ci_commit *= *"\([0-9a-f]*\)"$/\1/p' "$stack")
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "stacks/gitlab/main.tf names no full build_ci_commit: [$commit]"
 
+# Match the stack's image override: revision 1358490 includes looper#377.
+if [[ ${1:-} == lint || ${1:-} == guard ]]; then
+  sed 's/sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe/sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c/g' "$copy" > "$tmp/rendered"
+fi
+
 case ${1:-} in
   check)
     fetch "$commit" "$tmp/looper"
@@ -95,7 +100,7 @@ case ${1:-} in
   lint)
     [ -n "${GITLAB_TOKEN:-}" ] || die "no GITLAB_TOKEN (ci/lib.sh ci_gitlab)"
     ( umask 077; printf 'PRIVATE-TOKEN: %s\n' "$GITLAB_TOKEN" > "$tmp/auth" )
-    jq -n --rawfile c "$copy" '{content: $c}' > "$tmp/req"
+    jq -n --rawfile c "$tmp/rendered" '{content: $c}' > "$tmp/req"
     url=$api/ci/lint
     code=$(curl -sS -o "$tmp/answer" -w '%{http_code}' -H @"$tmp/auth" -H 'Content-Type: application/json' \
       --data-binary @"$tmp/req" "$url") || die "cannot reach $url"
@@ -109,7 +114,8 @@ case ${1:-} in
     [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || die "usage: ci/build-ci.sh update COMMIT (tacplus-dev/looper's, in full)"
     fetch "$2" "$tmp/looper"
     cp "$tmp/looper" "$copy"
-    sed -i "s/^\( *build_ci_commit *= *\"\)[0-9a-f]*\"$/\1$2\"/" "$stack"
+    sed "s/^\( *build_ci_commit *= *\"\)[0-9a-f]*\"$/\1$2\"/" "$stack" > "$tmp/stack"
+    cat "$tmp/stack" > "$stack"
     echo "build-ci.sh: stacks/gitlab/files/build.gitlab-ci.yml is tacplus-dev/looper's ci/build.gitlab-ci.yml at $2"
     ;;
   guard)
@@ -118,12 +124,12 @@ case ${1:-} in
     [ -n "${GITLAB_TOKEN:-}" ] || die "no GITLAB_TOKEN (ci/lib.sh ci_gitlab)"
     ( umask 077; printf 'PRIVATE-TOKEN: %s\n' "$GITLAB_TOKEN" > "$tmp/auth" )
     had=$(live "$tmp/before")
-    if [ "$had" = 1 ] && cmp -s "$tmp/before" "$copy"; then
+    if [ "$had" = 1 ] && cmp -s "$tmp/before" "$tmp/rendered"; then
       echo "build-ci.sh: tacplus-dev/build's main has the copy already: nothing to try"
       exec "$@"
     fi
     branch=build-ci-try-${CI_JOB_ID:-$$}
-    jq -n --arg b "$branch" --arg a "$([ "$had" = 1 ] && echo update || echo create)" --rawfile c "$copy" \
+    jq -n --arg b "$branch" --arg a "$([ "$had" = 1 ] && echo update || echo create)" --rawfile c "$tmp/rendered" \
       --arg m "tacplus-dev/cloud: a manager's build tried on the gitlab stack's copy, then this branch deleted (#125)" \
       '{branch: $b, start_branch: "main", commit_message: $m, actions: [{action: $a, file_path: ".gitlab-ci.yml", content: $c}]}' > "$tmp/req"
     code=$(curl -sS -o "$tmp/answer" -w '%{http_code}' -H @"$tmp/auth" -H 'Content-Type: application/json' \

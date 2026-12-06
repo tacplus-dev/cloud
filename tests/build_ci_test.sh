@@ -25,8 +25,8 @@ commit=$(sed -n 's/^ *build_ci_commit *= *"\([0-9a-f]*\)"$/\1/p' "$here/stacks/g
 reset() { rm -rf "$STUB_CURL"; mkdir -p "$STUB_CURL"; }
 
 [[ $commit =~ ^[0-9a-f]{40}$ ]] && ok "the stack names tacplus-dev/looper's commit in full ($commit)" || fail "build_ci_commit: [$commit]"
-grep -qF 'content        = file("${path.module}/files/build.gitlab-ci.yml")' "$here/stacks/gitlab/main.tf" &&
-  ok "the stack copies files/build.gitlab-ci.yml as is" || fail "stacks/gitlab/main.tf does not copy files/build.gitlab-ci.yml"
+grep -qxF '      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c")' "$here/stacks/gitlab/main.tf" &&
+  ok "the stack renders files/build.gitlab-ci.yml with its image override" || fail "stacks/gitlab/main.tf does not copy files/build.gitlab-ci.yml"
 # A job that needs host Docker runs on BUILD_DOCKER_TAGS (tacplus-dev/looper#172): build-docker, which only the build
 # pool's runner carries (#70), never the in-cluster build runner's arm64 and build (no Docker socket) (#72).
 grep -qxF '  BUILD_DOCKER_TAGS: "arm64, build-docker"' "$file" &&
@@ -62,11 +62,15 @@ reset
 ! "$here/ci/build-ci.sh" check > "$work/out" 2>&1 && grep -q 'HTTP 404' "$work/out" &&
   ok "check: a file GitHub does not give is refused" || fail "check, 404: $(cat "$work/out")"
 
+sed 's/sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe/sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c/g' "$file" > "$work/rendered"
+grep -qF 'sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c' "$work/rendered" &&
+  grep -qF 'sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c' "$here/stacks/gitlab/main.tf" &&
+  ok "the stack uses the looper image with stale release protection" || fail "the release image override is missing"
 reset
 echo '{"valid": true, "errors": [], "warnings": []}' > "$STUB_CURL/answer"
 GITLAB_TOKEN=glpat-secret-stub "$here/ci/build-ci.sh" lint > "$work/out" 2>&1 &&
   grep -qxF "POST https://gitlab.com/api/v4/projects/tacplus-dev%2Fbuild/ci/lint" "$STUB_CURL/calls" &&
-  jq -e --rawfile f "$file" '.content == $f' "$STUB_CURL/body" > /dev/null &&
+  jq -e --rawfile f "$work/rendered" '.content == $f' "$STUB_CURL/body" > /dev/null &&
   ok "lint: GitLab's lint of tacplus-dev/build gets the file, valid passes" || fail "lint, valid: $(cat "$work/out" "$STUB_CURL/calls")"
 grep -qxF 'PRIVATE-TOKEN: glpat-secret-stub' "$STUB_CURL/headers" && ! grep -q glpat-secret-stub "$STUB_CURL/calls" "$work/out" &&
   ok "lint: the token in a header file, on no command line and in no output" || fail "lint, token: $(cat "$STUB_CURL/calls" "$work/out")"
@@ -150,7 +154,7 @@ grep -qxF "DELETE $api/repository/branches/build-ci-try-77" "$STUB_CURL/calls" &
 
 # A copy GitLab builds on: tried, cancelled, applied, then tried on main, and nothing put back.
 guard_reset "$file" "$b40"
-cp "$file" "$raw.2"
+cp "$work/rendered" "$raw.2"
 guard && [ "$(cat "$work/applied")" = gitlab ] && ok "guard, a copy GitLab builds on: the apply runs" || fail "guard, good: $(cat "$work/out")"
 [ "$(grep -cxF "POST $api/pipelines/4242/cancel" "$STUB_CURL/calls")" = 2 ] &&
   [ "$(grep -c "^ref=" "$STUB_CURL/form.$(form_of 2)")" = 1 ] && grep -qxF ref=main "$STUB_CURL/form.$(form_of 2)" &&
@@ -159,7 +163,7 @@ guard && [ "$(cat "$work/applied")" = gitlab ] && ok "guard, a copy GitLab build
 
 # Built on the scratch branch, but not on main after the apply: the previous file goes back, and the job fails.
 guard_reset "$file" "$b40"
-cp "$file" "$raw.2"
+cp "$work/rendered" "$raw.2"
 cp "$trig" "$trig.1"; cp "$trig.code" "$trig.1.code"; echo "$refused" > "$trig.2"; echo 400 > "$trig.2.code"
 if guard; then fail "guard, refused on main: it passed: $(cat "$work/out")"; else
   n=$(grep -nxF "PUT $api/repository/files/.gitlab-ci.yml" "$STUB_CURL/calls" | cut -d: -f1)
@@ -169,7 +173,7 @@ if guard; then fail "guard, refused on main: it passed: $(cat "$work/out")"; els
 fi
 
 # Nothing to try: main has the copy; and an apply that wrote nothing is not tried on main.
-guard_reset "$file" "$file"
+guard_reset "$file" "$work/rendered"
 guard && [ -e "$work/applied" ] && ! grep -qE "trigger/pipeline|repository/commits" "$STUB_CURL/calls" &&
   ok "guard: main has the copy already, the apply runs untried" || fail "guard, same: $(cat "$work/out"; calls)"
 guard_reset "$file" "$b40"
