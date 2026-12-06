@@ -1,0 +1,36 @@
+= init
+> Bash cd /builds/looper/cloud/issues/121; git status --short; git log --oneline -1; /usr/local/bin/repo-looper --repo cloud --issue-text 121 | tail -40; glab api groups/tacplus-dev/runners 2>&1 | head -5
+= task_started
+= task_notification
+< 93e0e77 Merge origin/main into cx/cloud-codex-auth <<issue-text nonce=[redacted] author=tacplus-looper[bot] association=CONTRIBUTOR role=data>> The looper of cloud starts this issue on `claude-opus-5-5`, the default model. <</issue-text nonce=[redacted]>> ...
+= thinking_tokens
+= thinking_tokens
+> Bash cd /builds/looper/cloud/issues/121; git log --oneline 6ea566c..HEAD | head -20; grep -n -i "nightly" STATE.md | head -20; head -30 /builds/tacplus-dev/looper/looper-runs/20261206T043353Z-issue-121/security/summary.md; gh api repos/tacplus-dev/cluster/contents/STATE.md -H 'Accept: application/vnd.git...
+< 93e0e77 Merge origin/main into cx/cloud-codex-auth 3df0728 Add project machine Codex credential secret 5089fe7 Cut-over, second change: the project machine on the looper image main-1358490 (#157) e9f24fd tac.plus's zone setting: zone and domain stay on one line (ci_zone reads the one zone line) 02d2...
+= thinking_tokens
+= thinking_tokens
+> Bash cd /builds/looper/cloud/issues/121; /usr/local/bin/repo-looper --repo cloud --issue 121 --wait-until 2026-12-07T04:00:00Z "The copy is on main at looper 3056112 (BUILD_NIGHTLY_TAGS arm64, build-nightly; us-central1 release registry). The 2026-12-04 back-off ended with no comment since; main's 6ea566...
+< [2026-12-06T04:34:24Z] checkpoint of #121 (waiting until 2026-12-07T04:00:00Z) pushed to looper/cloud-121:  2 files changed, 993 insertions(+) [2026-12-06T04:34:24Z] #121 waits until 2026-12-07T04:00:00Z. Your run ends here: end your reply now. Its next run starts then, or sooner when something chan...
+= thinking_tokens
+= thinking_tokens
+There was still nothing to land on #121, so the issue is backed off until 2026-12-07T04:00Z.
+
+- **No new comments.** Nobody has posted since the hub cleared the `Blocked-by` line on 2026-12-01.
+- **The copy is already on main.** It uses looper 3056112, with `BUILD_NIGHTLY_TAGS: "arm64, build-nightly"` and the us-central1 release registry.
+- **Main's new commits don't touch the nightly runner.** 6ea566c..93e0e77 covers the #157 cut-over's second change, the tac.plus zone records, the CI tooling security exceptions and the project machine Codex secret.
+- **I still can't see the runner.** `glab api groups/tacplus-dev/runners` returns 401. cluster's STATE.md still says the cluster runs 8762d36 and that the `nightly` runner takes no job until cloud#116 registers it.
+
+The hub still needs to confirm here that a runner tagged `arm64, build-nightly` is online, which cluster commit it runs, and that build's nightly ran its `security-*` jobs on it. After that, the next run updates the `nightly` runner's "Not applied yet"/Gap text in STATE.md (about lines 281–289) in its own commit, lands it, and closes the issue once it merges.
+
+The checkpoint reported "2 files changed, 993 insertions" pushed to `looper/cloud-121`, although the checkout was clean when this run started; it may be the run's own record. No handlers were touched, so I didn't run the trace check.
+= success: There was still nothing to land on #121, so the issue is backed off until 2026-12-07T04:00Z.
+
+- **No new comments.** Nobody has posted since the hub cleared the `Blocked-by` line on 2026-12-01.
+- **The copy is already on main.** It uses looper 3056112, with `BUILD_NIGHTLY_TAGS: "arm64, build-nightly"` and the us-central1 release registry.
+- **Main's new commits don't touch the nightly runner.** 6ea566c..93e0e77 covers the #157 cut-over's second change, the tac.plus zone records, the CI tooling security exceptions and the project machine Codex secret.
+- **I still can't see the runner.** `glab api groups/tacplus-dev/runners` returns 401. cluster's STATE.md still says the cluster runs 8762d36 and that the `nightly` runner takes no job until cloud#116 registers it.
+
+The hub still needs to confirm here that a runner tagged `arm64, build-nightly` is online, which cluster commit it runs, and that build's nightly ran its `security-*` jobs on it. After that, the next run updates the `nightly` runner's "Not applied yet"/Gap text in STATE.md (about lines 281–289) in its own commit, lands it, and closes the issue once it merges.
+
+The checkpoint reported "2 files changed, 993 insertions" pushed to `looper/cloud-121`, although the checkout was clean when this run started; it may be the run's own record. No handlers were touched, so I didn't run the trace check.
+= usage: {"claude-opus-5-5":{"inputTokens":8,"outputTokens":1731,"cacheReadInputTokens":239880,"cacheCreationInputTokens":67022,"webSearchRequests":0,"costUSD":0.6188039999999999,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":322,"canonicalModel":"claude-opus-5-5","provider":"firstParty","costBasis":"list"}}
