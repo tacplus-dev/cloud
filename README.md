@@ -511,6 +511,8 @@ project's protected `main` becomes, through the pipeline's own provider.
   rules leave it out). The schedule sets no variable, as the project allows pipeline variables to the Owner role only
   (above, Before the first pipeline), which the schedule's owner, the gitlab stack's token user, may not be: the
   rules know it by its description, `audit`. The nightly drift schedule is still the hub's.
+- **The project machine:** a three-day bucket `hub-audit-project` in `tacplus-ci` receives the gcplogs Docker driver entries for instance names matching `^project-[a-z0-9]+$` through a sink. The audit's `roles/logging.viewAccessor` is conditioned on its `hub-audit-project` view alone. The sink captures logs only after creation; its bucket and view require the pipeline's logging configuration permissions (above).
+
 - **What it reports** (`ci/hub-audit.sh`), in `audit.json` (for the hub to read) and `audit.md` (the same, as tables;
   also in the job's log):
   - **exposure:** the enabled ingress allow rules open to `0.0.0.0/0` or `::/0` (a disabled one listed, not a finding),
@@ -540,6 +542,7 @@ project's protected `main` becomes, through the pipeline's own provider.
     requests, and each pod on it with its phase, creation, owner (its owner references, or the GitLab job of a runner's
     pod, by URL) and CPU and memory requests; and the pods not scheduled, with the scheduler's reason. What fills a
     spot node is read, not inferred. A pod's spec, its env with it, never leaves the job's temporary directory;
+  - **The project machine:** its status and last start, followed by the latest 150 container log entries, each with time, container and message (masked for bearer tokens, JWTs and named keys, then truncated to 400 characters). Login URLs remain visible. The same information is in `audit.json`.
   - **the cluster autoscaler** (#85): its events on the cluster's objects, through the cluster's API (`roles/container.viewer`,
     as above; Kubernetes keeps them about an hour): a pod's `NotTriggerScaleUp` with the autoscaler's reason, or its
     `TriggeredScaleUp` with the group and size it asked for, each with its count, first and last times. And over the

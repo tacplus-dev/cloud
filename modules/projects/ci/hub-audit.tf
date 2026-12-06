@@ -96,3 +96,36 @@ resource "google_project_iam_member" "hub_audit_registries" {
   member     = local.hub_audit_member
   depends_on = [google_service_account.hub_audit]
 }
+
+# JSON payloads cannot be filtered by a view. Three days limits duplicate storage cost; only new entries are captured.
+resource "google_logging_project_bucket_config" "hub_audit_project" {
+  project        = google_project.ci.project_id
+  location       = "global"
+  bucket_id      = "hub-audit-project"
+  retention_days = 3
+}
+
+resource "google_logging_project_sink" "hub_audit_project" {
+  project     = google_project.ci.project_id
+  name        = "hub-audit-project"
+  destination = "logging.googleapis.com/projects/${google_project.ci.project_id}/locations/global/buckets/${google_logging_project_bucket_config.hub_audit_project.bucket_id}"
+  filter      = "logName=\"projects/${google_project.ci.project_id}/logs/gcplogs-docker-driver\" AND resource.type=\"gce_instance\" AND jsonPayload.instance.name=~\"^project-[a-z0-9]+$\""
+}
+
+resource "google_logging_log_view" "hub_audit_project" {
+  name   = "hub-audit-project"
+  bucket = "projects/${google_project.ci.project_id}/locations/global/buckets/${google_logging_project_bucket_config.hub_audit_project.bucket_id}"
+  filter = "LOG_ID(\"gcplogs-docker-driver\")"
+}
+
+# The audit reads this view alone for the project machine's container output.
+resource "google_project_iam_member" "hub_audit_project" {
+  project = google_project.ci.project_id
+  role    = "roles/logging.viewAccessor"
+  member  = local.hub_audit_member
+  condition {
+    title      = "hub-audit-project only"
+    expression = "resource.name == \"projects/${google_project.ci.project_id}/locations/global/buckets/hub-audit-project/views/hub-audit-project\""
+  }
+  depends_on = [google_service_account.hub_audit, google_logging_log_view.hub_audit_project]
+}

@@ -462,6 +462,18 @@ run "ci" {
     condition     = google_artifact_registry_repository_iam_binding.releases_reader[0].role == "roles/artifactregistry.reader" && google_artifact_registry_repository_iam_binding.releases_reader[0].members == toset(["serviceAccount:seatrials-deploy@tacplus-dev.iam.gserviceaccount.com"]) && google_artifact_registry_repository_iam_binding.releases_reader[0].location == "us-central1" && google_artifact_registry_repository_iam_binding.releases_reader[0].repository == "releases"
     error_message = "The release registry's reader is not seatrials-deploy@tacplus-dev alone."
   }
+  assert {
+    condition     = google_logging_project_bucket_config.hub_audit_project.retention_days == 3 && google_logging_project_sink.hub_audit_project.filter == "logName=\"projects/tacplus-ci/logs/gcplogs-docker-driver\" AND resource.type=\"gce_instance\" AND jsonPayload.instance.name=~\"^project-[a-z0-9]+$\""
+    error_message = "The project machine's bucket or sink is not restricted as intended."
+  }
+  assert {
+    condition     = google_logging_project_sink.hub_audit_project.destination == "logging.googleapis.com/projects/tacplus-ci/locations/global/buckets/hub-audit-project" && google_logging_log_view.hub_audit_project.bucket == "projects/tacplus-ci/locations/global/buckets/hub-audit-project" && google_logging_log_view.hub_audit_project.filter == "LOG_ID(\"gcplogs-docker-driver\")"
+    error_message = "The project machine's sink and view must use its dedicated bucket."
+  }
+  assert {
+    condition     = google_project_iam_member.hub_audit_project.role == "roles/logging.viewAccessor" && google_project_iam_member.hub_audit_project.member == "serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com" && google_project_iam_member.hub_audit_project.condition[0].expression == "resource.name == \"projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project\""
+    error_message = "The audit must read only the project machine's view."
+  }
   # The cluster autoscaler's log (#85): no view and no grant on one until autoscaler_log is true, which waits for the
   # host's roles/logging.configWriter (the stack's input, modules/settings' autoscaler_log, is false).
   assert {

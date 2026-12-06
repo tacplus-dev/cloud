@@ -52,13 +52,29 @@ is() { # is WHAT JQ WANT: audit.json's JQ is WANT (compact JSON)
   [ "$got" = "$3" ] && ok "$1" || { fail "$1"; echo "     want $3"; echo "     got  $got"; }
 }
 
+# A project-machine entry contains a login URL and secrets; only the secrets are masked.
+mkdir -p "$work/fixtures"
+cp -R "$STUB_AUDIT"/audit-ci "$work/fixtures/tacplus-ci"
+cp -R "$STUB_AUDIT"/audit-dev "$work/fixtures/audit-dev"
+jq '. + [{"name":"project-0f7b","status":"RUNNING","lastStartTimestamp":"2026-11-23T10:00:00Z","zone":"zones/us-central1-a","machineType":"machineTypes/e2-small"}]' "$work/fixtures/tacplus-ci/instances.json" > "$work/instances.json"
+mv "$work/instances.json" "$work/fixtures/tacplus-ci/instances.json"
+cat > "$work/fixtures/tacplus-ci/project-log.json" <<'EOF'
+{"entries":[{"timestamp":"2026-11-23T11:59:00Z","jsonPayload":{"container":{"name":"looper-hub"},"message":"login https://example.com/login Bearer abc.def.ghi token=secret"}}]}
+EOF
+original_fixtures=$STUB_AUDIT
+export STUB_AUDIT=$work/fixtures
+audit tacplus-ci
+is "project machine status and last start" '.project_machine.instances' '[{"name":"project-0f7b","status":"RUNNING","last_start":"2026-11-23T10:00:00Z"}]'
+is "project machine log is masked and keeps login URLs" '.project_machine.logs' '[{"time":"2026-11-23T11:59:00Z","container":"looper-hub","message":"login https://example.com/login [REDACTED] [REDACTED]"}]'
+export STUB_AUDIT=$original_fixtures
+
 audit audit-ci audit-dev
 [ "$rc" = 0 ] && ok "projects with no exposure: the audit passes" || fail "the clean projects: exit $rc: $(cat "$work/err")"
 [ -s "$work/out/audit.json" ] && [ -s "$work/out/audit.md" ] && ok "it writes audit.json and audit.md" || fail "no audit.json or audit.md"
 cmp -s "$work/stdout" "$work/out/audit.md" && ok "the job's log shows audit.md" || fail "stdout is not audit.md"
 
 # The shape: the hub reads these keys.
-is "audit.json's sections" 'keys' '["autoscaler","commit","errors","exposure","findings","generated","inventory","job","nat","pipeline","projects","quotas","region","registries","scheduling","secrets","unavailable","utilization"]'
+is "audit.json's sections" 'keys' '["autoscaler","commit","errors","exposure","findings","generated","inventory","job","nat","pipeline","project_machine","projects","quotas","region","registries","scheduling","secrets","unavailable","utilization"]'
 is "the exposure's" '.exposure | keys' '["external_addresses","external_ips","load_balancers","open_ingress"]'
 is "the inventory's" '.inventory | keys' '["disks","negs","node_pools","vms"]'
 is "the utilization's" '.utilization | keys' '["containers","nodes","vms","window"]'

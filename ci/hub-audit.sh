@@ -147,6 +147,27 @@ entries() {
     [ -n "$page" ] && [ "$n" -lt 100 ] || break
   done
 }
+# Read the newest 150 entries from the dedicated project-machine view.
+project_entries() {
+  local f=$1 code page='' n=0
+  echo '[]' > "$f"
+  [ -f "$tmp/auth" ] || return 1
+  while :; do
+    n=$((n + 1))
+    jq -nc --arg page "$page" '{resourceNames: ["projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project"], orderBy: "timestamp desc", pageSize: 150} + (if $page == "" then {} else {pageToken: $page} end)' > "$f.body"
+    code=$(curl -sS -o "$f.page" -w '%{http_code}' -X POST -H @"$tmp/auth" -H 'Content-Type: application/json' --data-binary @"$f.body" "$logging/v2/entries:list" 2> "$f.err")
+    if [ "$code" != 200 ] || ! jq -e 'type == "object"' "$f.page" > /dev/null 2>&1; then
+      { echo "HTTP ${code:-none}"; cat "$f.page" 2>/dev/null; } >> "$f.err"
+      failed tacplus-ci "$f" "the project machine's log"
+      echo '[]' > "$f"
+      return 1
+    fi
+    jq -s '.[0] + [.[1].entries[]? | {time: .timestamp, container: .jsonPayload.container.name, message: (.jsonPayload.message // "")}] | .[:150]' "$f" "$f.page" > "$f.next" && mv "$f.next" "$f"
+    page=$(jq -r '.nextPageToken // empty' "$f.page")
+    [ -n "$page" ] && [ "$(jq length "$f")" -lt 150 ] && [ "$n" -lt 100 ] || break
+  done
+  jq 'reverse' "$f" > "$f.next" && mv "$f.next" "$f"
+}
 # quotas PROJECT FILE WHAT PATH [KEY]: Cloud Quotas' GET of PATH under PROJECT's global location, into FILE: the object,
 # or with KEY its KEY's items of every page as one array ({} or [] and the failure if refused).
 quotas() {
@@ -278,6 +299,8 @@ for p in "$@"; do
     echo '[]' > "$d/autoscaler.json"
     jq -nc --arg p "$p" '{project: $p, what: "the cluster autoscaler'"'"'s log", why: "its log view waits on the host'"'"'s grant (modules/settings autoscaler_log)"}' >> "$tmp/unavailable"
   fi
+  echo '[]' > "$d/project-log.json"
+  if [ "$p" = tacplus-ci ]; then project_entries "$d/project-log.json"; fi
   args=(--arg project "$p")
   for f in "$d"/*.json; do
     k=$(basename "$f" .json)
@@ -318,6 +341,10 @@ jq -n --arg start "$start" --arg end "$end" --arg log_start "$log_start" --arg d
       | select($ac | length > 0)
       | {project: $p, vm: .name, zone: (.zone | base), ips: [$ac[] | .natIP // .externalIpv6 // "(none yet)"]}]) as $external
   | {
+    project_machine: {
+      instances: [$ps[] | select(.project == "tacplus-ci") | .instances[] | select(.name | test("^project-[a-z0-9]+$")) | {name, status, last_start: .lastStartTimestamp}],
+      logs: [$ps[] | select(.project == "tacplus-ci") | .project_log[] | .message |= (gsub("(?i)(bearer[[:space:]]+)[a-z0-9._~+/-]+=*"; "[REDACTED]") | gsub("eyJ[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+"; "[REDACTED]") | gsub("(?i)((api[_-]?key|token|secret|password)[[:space:]]*[:=][[:space:]]*)[^[:space:]\"&,]+"; "[REDACTED]") | .[0:400])]
+    },
     generated: $end, commit: $commit, pipeline: $pipeline, job: $job, region: $region, projects: [$ps[].project],
     exposure: {
       open_ingress: $open,
@@ -467,6 +494,9 @@ jq -r '
   (if (.findings | length) > 0 then "**Exposure findings (the job fails):**", "", (.findings[] | "- \(.)"), "" else "No exposure finding.", "" end),
   (if (.errors | length) > 0 then "**Reads that failed (the job fails):**", "", (.errors[] | "- \(.project): \(.what): \(.error)"), "" else empty end),
   (.unavailable | group_by(.why)[] | "Not read, \(.[0].why): \(map("\(.project) \(.what)") | join("; ")).", ""),
+  "## The project machine", "",
+  table(["name", "status", "last start"]; [.project_machine.instances[] | [.name, .status, .last_start]]),
+  (.project_machine.logs[] | "\(.time) \(.container) \(.message)" | .[0:400]), "",
   "## Exposure", "",
   "### Ingress open to 0.0.0.0/0", "", table(["project", "rule", "network", "sources", "allows", "targets", "disabled"];
     [.exposure.open_ingress[] | [.project, .name, .network, .sources, .allowed, .target_tags, .disabled]]),

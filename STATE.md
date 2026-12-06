@@ -713,3 +713,5 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-05.
   Follow-ups in PROPOSALS.md.
 - **Blocked on:** the host's swap of `cloud-admin-pipeline`'s grants on the parent folder from owner to the least set
   (above, In a folder handed to it; README, What the host organization provides), then the hub's steps (no issue).
+
+- The hub audit reads the project machine's status, last start and latest 150 gcplogs entries via a dedicated three-day bucket, sink and view in tacplus-ci. The sink starts collecting on creation; the pipeline needs logging configuration permissions. Messages are masked for common credentials and truncated. Deployment and live reads remain unverified.

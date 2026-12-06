@@ -265,7 +265,7 @@ plan_check() {
            # hub-audit'"'"'s viewAccessor (#85): in a member alone, conditioned on its project'"'"'s view hub-audit-autoscaler alone.
            (select($b.role == "roles/logging.viewAccessor") | $b.members[] | select(. == $audit)
             | select($rc.type != "google_project_iam_member"
-                or ($after.condition // [] | map(.expression)) != ["resource.name == \"projects/\($after.project)/locations/global/buckets/_Default/views/\($audit_view)\""])
+                or ((($after.condition // [] | map(.expression)) != ["resource.name == \"projects/\($after.project)/locations/global/buckets/_Default/views/\($audit_view)\""]) and (($after.condition // [] | map(.expression)) != ["resource.name == \"projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project\""] or $after.project != "tacplus-ci")))
             | "\($a) grants \($b.role) to \(.) but on the view \($audit_view) of its project alone (a google_project_iam_member, its condition resource.name == \"projects/\($after.project // "PROJECT")/locations/global/buckets/_Default/views/\($audit_view)\"): the audit'"'"'s account reads the cluster autoscaler'"'"'s log alone (#85)"),
            (select($b.role | IN($audit_roles[], "roles/logging.viewAccessor") | not) | $b.members[] | select(. == $audit)
             # Its registries role (#115), on its own project alone, in a member.
