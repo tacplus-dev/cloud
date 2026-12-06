@@ -386,6 +386,7 @@ plan_check() {
       { refuse "$p: cannot read its node pools and quotas"; continue; }
     while IFS= read -r line; do [ -n "$line" ] && refuse "$p: $line"; done <<< "$out"
   done
+  return 0
 }
 
 mode=${1:-}
@@ -393,7 +394,7 @@ mode=${1:-}
 shift
 case $mode in
   source) source_check "$@" ;;
-  plan) plan_check "$@" ;;
+  plan) plan_check "$@" || exit 1 ;;
   *) die "usage: ci/policy.sh source DIR... | plan PLAN.json..." ;;
 esac
 [ "$refused" = 0 ] || exit 1

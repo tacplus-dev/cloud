@@ -23,6 +23,7 @@ export PATH=$here/tests/stub:$PATH STUB_LOG=$work/log PLANS=$work/plans
 # only the stub.
 mkdir -p "$work/bin" "$work/repo" && ln -s "$here/tests/stub/tofu" "$work/bin/tofu"
 cp -r "$here/ci" "$here/stacks" "$work/repo/" && ln -s "$work/bin" "$work/repo/bin"
+mkdir -p "$work/repo/modules" && cp -r "$here/modules/settings" "$work/repo/modules/"
 find "$work/repo/stacks" -name .terraform -prune -exec rm -rf {} +
 tofu_sh=$work/repo/ci/tofu.sh
 run() { : > "$STUB_LOG"; "$tofu_sh" "$@" > "$work/out" 2>&1; }
@@ -61,6 +62,10 @@ rm -f "$PLANS"/dev.*
 if run plan dev; then fail "a plan creating a key passed"; else
   grep -q 'is refused (ci/policy.sh)' "$work/out" && ok "a plan ci/policy.sh refuses fails" || fail "refused why: $(cat "$work/out")"; fi
 [ -e "$PLANS/dev.tfplan.sha256" ] && fail "a refused plan has a SHA-256: apply would run it" || ok "a refused plan cannot be applied"
+mv "$work/repo/modules/settings" "$work/settings"
+if STUB_PLAN_JSON=$work/key.json run plan dev; then fail "a plan passed when the policy could not read the region"; else
+  [ ! -e "$PLANS/dev.tfplan.sha256" ] && ok "a policy region lookup failure refuses the plan" || fail "a policy region lookup failure left a SHA-256"; fi
+mv "$work/settings" "$work/repo/modules/settings"
 
 export STUB_PLAN_JSON=$work/clean.json PLAN_SUMMARY=$work/summary
 : > "$PLAN_SUMMARY"
