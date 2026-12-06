@@ -229,13 +229,17 @@ docker_restore() {
 # is /var/lib/docker on the boot disk, never the data disk. Its daemon.json is kept: COS's docker.service copies it to
 # /etc/docker at each start, its one persistent setting.
 docker_freed() {
-  local old before after
+  local old f before='' after=''
   old=$(cat "$state/docker-root-old" 2>/dev/null) || return 0
   rm -f "$state/docker-root-old"
   [ "$old" = "$root/var/lib/docker" ] && [ "$old" != "$disk/docker" ] && [ -d "$old" ] || return 0
-  before=$(df -Pk "$old" 2>/dev/null | awk 'NR == 2 { print $4 }')
-  find "$old" -mindepth 1 -maxdepth 1 ! -name daemon.json -exec rm -rf --one-file-system {} + 2>/dev/null || log "docker's old data root $old could not all be removed"
-  after=$(df -Pk "$old" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  read -r _ _ _ before _ < <(df -Pk "$old" 2>/dev/null | tail -n 1)
+  for f in "$old"/* "$old"/.[!.]* "$old"/..?*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    [ "${f##*/}" != daemon.json ] || continue
+    rm -rf --one-file-system "$f" 2>/dev/null || log "docker's old data root's $f could not all be removed"
+  done
+  read -r _ _ _ after _ < <(df -Pk "$old" 2>/dev/null | tail -n 1)
   log "docker's old data root $old emptied: $(((${after:-0} - ${before:-0}) / 1024)) MB freed on the boot disk"
 }
 
