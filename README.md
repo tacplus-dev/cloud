@@ -1351,9 +1351,15 @@ machine here, on the same OS and cloud-init. It runs `looper-vm project --org ta
 org's one long-lived parent and its only committer, straight to main) with the container socket, and, as the unit
 `looper-hub.service`, `looper-vm hub` beside it: the hub, a Claude Code session with Remote Control, whose sign-in is
 Jody's and is never stored by this pipeline. Its cache, the parent's state and the hub's, is a 300 GB disk of its own,
-`project-data` (`google_compute_disk`, its destroy refused), attached as `looper-data` and mounted at the cache by
-`files/looper-vm.sh`, formatted only when it holds no filesystem: replacing the VM keeps it. Its 30 GB boot disk is
-only the OS's. Its account writes logs, reads the model token, may become `hub-audit` (the audit's reads, read-only),
+`project-data` (`google_compute_disk`, its destroy refused), attached as `looper-data` and mounted by
+`files/looper-vm.sh` at `/mnt/disks/looper-data`, formatted only when it holds no filesystem: replacing the VM keeps
+it. It holds two directories: `cache`, bind-mounted at the cache (`/var/lib/looper-cache`, the container's), and
+`docker`, Docker's data root, outside the cache the looper sees: the builds' images (several GB each) filled the 30 GB
+boot disk on 2026-12-06. COS's `/etc` is a tmpfs, so Docker starts each boot on `/var/lib/docker` and the script, before
+any container, adds `--data-root` to `DOCKER_OPTS` in `/etc/default/docker`, restarts Docker alone, and empties the old
+root on the boot disk; if that fails, Docker stays on the boot disk and the machine starts as before. The disk's old
+layout (its root the cache) is moved into `cache` at the first boot that finds none, entry by entry, nothing deleted.
+Its 30 GB boot disk is only the OS's. Its account writes logs, reads the model token, may become `hub-audit` (the audit's reads, read-only),
 and signs with `tacplus-merger`, the merger's key, beside the merger's machine: a machine that runs model-written code
 holding the bypass of every main's ruleset, deliberately (Jody, 2026-12-02: "Yes. Reuse for now"), the merger key's
 one-machine rule relaxed for the project machine alone, until a dedicated identity replaces it when the gate returns for

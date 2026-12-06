@@ -946,3 +946,11 @@ the looper then marks it `promoted` or `declined` here with the date.
   one-machine rule restored. Why: c4a-standard-16 with 300 GB was sized by the quota the old machines free, not by
   use; and a machine that runs model-written code holding the bypass of main's ruleset is a decision for now only
   (Jody, 2026-12-02: "Reuse for now").
+- **Docker on the data disk from the boot's start** (project looper's child, 2026-12-06). What: instead of switching
+  Docker's data root from `looper-vm.sh` at every boot (COS's `/etc` is a tmpfs: a restart of Docker each boot, before
+  any container), a cloud-init `write_files` drop-in `docker.service.d` with `RequiresMountsFor=/mnt/disks/looper-data`
+  and the mount as a systemd `.mount` unit of the data disk, so Docker starts on it at once; and a live look, on the
+  project machine's first boot with the change, that `systemctl restart --job-mode=ignore-dependencies docker.service`
+  restarted Docker alone (the journal: `looper-vm.service` and `looper-hub.service` not restarted with it), and that
+  the boot disk's use fell from 93%. Why: the restart is seconds, but each boot pays it, and the job mode's effect on
+  the units that `Requires=docker.service` is read from systemd's documentation, not seen on COS.

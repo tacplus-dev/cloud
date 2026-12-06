@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Jody Scott
 # SPDX-License-Identifier: Apache-2.0
 #
-# A stub mountpoint for tests/looper_vm_test.sh: logs its arguments to STUB_LOOPER_VM/mount; the cache is never a mount point yet.
+# A stub mountpoint for tests/looper_vm_test.sh: logs its arguments to STUB_LOOPER_VM/mount; a directory is a mount
+# point once the stub mount made one there (STUB_LOOPER_VM/mounted) this world, none at first.
 echo "mountpoint $*" >> "$STUB_LOOPER_VM/mount"
-exit 1
+grep -qxF -- "${!#}" "$STUB_LOOPER_VM/mounted" 2>/dev/null

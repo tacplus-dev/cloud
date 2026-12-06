@@ -2,5 +2,15 @@
 # Copyright (c) 2026 Jody Scott
 # SPDX-License-Identifier: Apache-2.0
 #
-# A stub systemctl for tests/looper_vm_test.sh: logs its arguments to STUB_LOOPER_VM/systemctl.
+# A stub systemctl for tests/looper_vm_test.sh: logs its arguments to STUB_LOOPER_VM/systemctl. A restart of
+# docker.service fails while STUB_LOOPER_VM/restart-fails exists; else Docker's data root (STUB_LOOPER_VM/docker-root,
+# which the stub docker info answers) becomes the --data-root of DOCKER_OPTS in LOOPER_VM_ROOT/etc/default/docker, or
+# LOOPER_VM_ROOT/var/lib/docker without one; with STUB_LOOPER_VM/restart-ignores, it stays as it was.
 echo "systemctl $*" >> "$STUB_LOOPER_VM/systemctl"
+if [ "${1:-}" = restart ] && [ "${!#}" = docker.service ]; then
+  [ ! -f "$STUB_LOOPER_VM/restart-fails" ] || exit 1
+  [ ! -f "$STUB_LOOPER_VM/restart-ignores" ] || exit 0
+  r=$(sed -n 's/^DOCKER_OPTS=.*--data-root=\([^ "]*\).*/\1/p' "$LOOPER_VM_ROOT/etc/default/docker" 2>/dev/null | tail -n 1)
+  echo "${r:-$LOOPER_VM_ROOT/var/lib/docker}" > "$STUB_LOOPER_VM/docker-root"
+fi
+exit 0

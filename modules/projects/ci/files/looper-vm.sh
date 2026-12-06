@@ -11,7 +11,8 @@
 # reserved-vms.tf) looper-role: check, the rolling check of main (looper-vm check), or merger, the merger (looper-vm
 # merger), which runs no project code and so gets no container socket, or project, the project's looper (looper-vm
 # project, #157: the org's one long-lived parent and its sole committer, tacplus-dev/looper#373) and the hub beside it,
-# whose cache is the machine's persistent data disk (looper-data); looper-env, the settings its container is given
+# whose cache is the machine's persistent data disk (looper-data, mounted at /mnt/disks/looper-data: its cache
+# directory bind-mounted at the cache, its docker directory Docker's data root, off the 30 GB boot disk); looper-env, the settings its container is given
 # (NAME=VALUE a line, LOOPER_* alone: its GitHub App's IDs, the check's login), and for the merger looper-checks, the
 # check machines it starts (GROUP --repo NAME, or GROUP --org ORG [--except NAME,...], a line); and looper-ghcr-mirror
 # (#134), the pull-through cache of ghcr.io (<region>-docker.pkg.dev/<project>/<repository>), where looper-image is
@@ -24,7 +25,8 @@
 # for its builds' modules and artifacts: the project's too, so that adding them replaced no VM. No secret
 # is in the metadata or here: the container fetches its own credentials as the VM's service account.
 #
-#   looper-vm.sh run    ExecStart: the cache directory, made usable or made again, never waited on (point 3); the
+#   looper-vm.sh run    ExecStart: the cache directory, made usable or made again, never waited on (point 3; on the
+#                       project machine, the data disk mounted and Docker's data root moved onto it first); the
 #                       containers the main one starts through the socket (its builds, on Docker's bridge) cut off
 #                       from the VM's metadata server, and so from the VM's account (#111), or nothing starts; the
 #                       image pulled by its digest, bounded retries (from Artifact Registry, the ghcr.io cache, as the
@@ -55,8 +57,9 @@
 #                       the next check, and nothing but the disk costs until the merger's machine starts it. If that
 #                       call fails, it says so and powers the VM off: it never loops or waits on it.
 #
-# LOOPER_VM_ROOT, empty on the VM, is where tests/looper_vm_test.sh keeps the cache and the run directory instead of
-# /; LOOPER_VM_POLL, 10 on the VM, the seconds between a failed pull and the next (times the try); LOOPER_VM_KICK, 60
+# LOOPER_VM_ROOT, empty on the VM, is where tests/looper_vm_test.sh keeps the cache, the data disk's mount, Docker's
+# settings and old root, and the run directory instead of /; LOOPER_VM_POLL, 10 on the VM, the seconds between a failed
+# pull and the next (times the try), and between looks at a restarted Docker's root; LOOPER_VM_KICK, 60
 # on the VM, the seconds between the orchestrator's kicks; LOOPER_VM_WATCH, 5 on the VM, the seconds between its looks
 # at what came of a start; LOOPER_VM_STALL, 600 on the VM, the seconds a running check machine has to start its check
 # (its boot and pull) before the kick restarts it, and at least between its restarts.
@@ -66,6 +69,7 @@ stall=${LOOPER_VM_STALL:-600}
 md=http://metadata.google.internal/computeMetadata/v1
 compute=https://compute.googleapis.com/compute/v1
 cache=$root/var/lib/looper-cache
+disk=$root/mnt/disks/looper-data
 state=$root/run/looper-vm
 log() { echo "looper-vm: $*"; }
 
@@ -114,23 +118,123 @@ cache_ready() {
 }
 
 # The project machine's cache is its persistent data disk (#157, reserved-vms.tf), device looper-data, which outlives
-# the VM: mounted at the cache before anything uses it, and formatted only when blkid finds no filesystem on it (2),
-# never when it cannot tell. The looper's unit and the hub's both ask, one at a time (a lock), so a new disk is
-# formatted once. No disk, or no mount: 1, and nothing starts.
+# the VM: mounted at a directory of its own (disk, /mnt/disks/looper-data, where COS mounts disks) before anything uses
+# it, and formatted only when blkid finds no filesystem on it (2), never when it cannot tell. It holds two directories:
+# cache, bind-mounted at the cache (the looper container's), and docker, Docker's data root (docker_root), outside the
+# cache the looper sees and tidies. The looper's unit and the hub's both ask, one at a time (a lock), so a new disk is
+# formatted once and Docker switched once. No disk, no mount, or a layout it cannot make: 1, and nothing starts.
 data_disk() {
   local dev=$root/dev/disk/by-id/google-looper-data rc
   mkdir -p "$state" && exec 9> "$state/data-disk.lock" && flock -w 300 9 || { log "the data disk's lock cannot be taken"; return 1; }
-  if mountpoint -q "$cache"; then exec 9>&-; return 0; fi
-  if [ ! -e "$dev" ]; then log "no data disk ($dev): nothing starts"; exec 9>&-; return 1; fi
-  blkid -p "$dev" >/dev/null 2>&1; rc=$?
-  if [ "$rc" = 2 ]; then
-    log "the data disk $dev has no filesystem: formatted"
-    mkfs.ext4 -q -m 0 -L looper-data "$dev" || { log "the data disk $dev cannot be formatted"; exec 9>&-; return 1; }
-  elif [ "$rc" != 0 ]; then
-    log "blkid cannot read the data disk $dev ($rc): never formatted, nothing starts"; exec 9>&-; return 1
+  if ! mountpoint -q "$cache"; then
+    if ! mountpoint -q "$disk"; then
+      if [ ! -e "$dev" ]; then log "no data disk ($dev): nothing starts"; exec 9>&-; return 1; fi
+      blkid -p "$dev" >/dev/null 2>&1; rc=$?
+      if [ "$rc" = 2 ]; then
+        log "the data disk $dev has no filesystem: formatted"
+        mkfs.ext4 -q -m 0 -L looper-data "$dev" || { log "the data disk $dev cannot be formatted"; exec 9>&-; return 1; }
+      elif [ "$rc" != 0 ]; then
+        log "blkid cannot read the data disk $dev ($rc): never formatted, nothing starts"; exec 9>&-; return 1
+      fi
+      mkdir -p "$disk" && mount -o discard,defaults "$dev" "$disk" || { log "the data disk $dev cannot be mounted at $disk"; exec 9>&-; return 1; }
+    fi
+    data_layout || { exec 9>&-; return 1; }
+    mkdir -p "$cache" && mount --bind "$disk/cache" "$cache" || { log "the data disk's $disk/cache cannot be mounted at $cache"; exec 9>&-; return 1; }
   fi
-  mkdir -p "$cache" && mount -o discard,defaults "$dev" "$cache" || { log "the data disk $dev cannot be mounted at $cache"; exec 9>&-; return 1; }
+  docker_root
   exec 9>&-
+}
+
+# data_layout: the data disk's cache and docker directories. Until 2026-12-06 the disk's root was the cache itself:
+# when it has no cache directory, every entry of its root but lost+found (the filesystem's) is moved into one, by name
+# (a rename on the same filesystem: nothing copied, nothing deleted). They go into cache.migrating first, renamed cache
+# once all are in, so a boot cut short of that moves the rest at the next; a name already there is never overwritten,
+# and nothing starts. A new disk gets an empty cache. docker is made only once cache is: before, a docker at the root
+# is the old cache's.
+data_layout() {
+  local f stage=$disk/cache.migrating n=0
+  if [ ! -d "$disk/cache" ]; then
+    if [ -e "$disk/cache" ] || [ -L "$disk/cache" ]; then log "the data disk's $disk/cache is no directory: nothing starts"; return 1; fi
+    mkdir -p "$stage" || { log "the data disk's $stage cannot be made: nothing starts"; return 1; }
+    for f in "$disk"/* "$disk"/.[!.]* "$disk"/..?*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      case ${f##*/} in lost+found | cache.migrating) continue ;; esac
+      if [ -e "$stage/${f##*/}" ] || [ -L "$stage/${f##*/}" ] || ! mv -T "$f" "$stage/${f##*/}"; then
+        log "the data disk's $f cannot be moved into $stage: nothing starts"
+        return 1
+      fi
+      n=$((n + 1))
+    done
+    mv -T "$stage" "$disk/cache" || { log "the data disk's $stage cannot be renamed $disk/cache: nothing starts"; return 1; }
+    log "the data disk's root moved into $disk/cache: $n entries"
+  elif [ -e "$stage" ]; then
+    log "the data disk has both $disk/cache and $stage: $stage is left as it is"
+  fi
+  mkdir -p "$disk/docker" || { log "the data disk's $disk/docker cannot be made: nothing starts"; return 1; }
+}
+
+# docker_root: Docker's data root on the data disk's docker directory (the boot disk, 30 GB, filled with the builds'
+# images). COS's docker.service reads DOCKER_OPTS from /etc/default/docker, and /etc is a tmpfs, so each boot's Docker
+# starts on /var/lib/docker and is switched here, before any container: the option added to that file (what it held
+# kept, restored on failure), Docker restarted alone (--job-mode=ignore-dependencies: the units that require it, this
+# one too, are not restarted with it), and asked until it answers with the new root. Then the old root's contents, on
+# the boot disk (pulled images, dead containers), are removed and what that freed is said. Tried once a boot (a restart
+# of the unit must not restart Docker under the hub's container); a daemon.json that sets data-root itself is left
+# (both would stop Docker). Whatever fails is said, and Docker stays on the boot disk: nothing starts worse than before.
+docker_root() {
+  local new=$disk/docker old=$root/var/lib/docker conf=$root/etc/default/docker json=$root/etc/docker/daemon.json
+  local cur opts i
+  cur=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null)
+  if [ "$cur" = "$new" ]; then docker_freed; return 0; fi
+  [ ! -e "$state/docker-root-tried" ] || return 0
+  : > "$state/docker-root-tried"
+  if [ "$cur" != "$old" ]; then log "docker's data root is [$cur], not $old: left as it is"; return 0; fi
+  if grep -q '"data-root"' "$json" 2>/dev/null; then log "$json sets docker's data-root: docker stays on $cur"; return 0; fi
+  rm -f "$state/docker-default"
+  [ ! -f "$conf" ] || cp -p "$conf" "$state/docker-default" || { log "$conf cannot be kept: docker stays on $cur"; return 0; }
+  opts=$(sed -n 's/^DOCKER_OPTS=//p' "$conf" 2>/dev/null | tail -n 1)
+  opts=${opts#[\"\']} opts=${opts%[\"\']}
+  if ! { mkdir -p "${conf%/*}" && { grep -v '^DOCKER_OPTS=' "$conf" 2>/dev/null; echo "DOCKER_OPTS=\"${opts:+$opts }--data-root=$new\""; } > "$conf.looper-vm" &&
+    mv -f "$conf.looper-vm" "$conf"; }; then
+    log "$conf cannot be written: docker stays on $cur"
+    docker_restore
+    return 0
+  fi
+  echo "$old" > "$state/docker-root-old"
+  log "docker's data root: $cur to $new, docker restarted"
+  if systemctl restart --job-mode=ignore-dependencies docker.service; then
+    for i in 1 2 3 4 5 6; do
+      cur=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null)
+      [ "$cur" != "$new" ] || { docker_freed; return 0; }
+      sleep "$poll"
+    done
+    log "docker restarted, but its data root is [$cur], not $new: back to $old"
+  else
+    log "docker could not be restarted on $new: back to $old"
+  fi
+  rm -f "$state/docker-root-old"
+  docker_restore
+  systemctl restart --job-mode=ignore-dependencies docker.service || log "docker could not be restarted on $old either"
+}
+
+# docker_restore: /etc/default/docker as it was before docker_root.
+docker_restore() {
+  local conf=$root/etc/default/docker
+  if [ -f "$state/docker-default" ]; then cp -p "$state/docker-default" "$conf"; else rm -f "$conf"; fi
+}
+
+# docker_freed: once Docker answers with the data disk's root after docker_root switched it (docker-root-old, this
+# boot's), the old root's contents removed (never crossing into a mount), and the space that freed said. The old root
+# is /var/lib/docker on the boot disk, never the data disk.
+docker_freed() {
+  local old before after
+  old=$(cat "$state/docker-root-old" 2>/dev/null) || return 0
+  rm -f "$state/docker-root-old"
+  [ "$old" = "$root/var/lib/docker" ] && [ "$old" != "$disk/docker" ] && [ -d "$old" ] || return 0
+  before=$(df -Pk "$old" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  find "$old" -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system {} + 2>/dev/null || log "docker's old data root $old could not all be removed"
+  after=$(df -Pk "$old" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  log "docker's old data root $old emptied: $(((${after:-0} - ${before:-0}) / 1024)) MB freed on the boot disk"
 }
 
 # The build containers never reach the metadata server (#111; the panel's finding 5): it hands out the VM's account's

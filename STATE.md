@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by the project looper.
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by the project looper (docker-data-root child).
 
 - The project looper's parent reads `project-gitlab-token` in tacplus-ci (a GitLab `read_api` token of tacplus-dev, for the private pipelines' results); the protected main pipeline copies the masked GitLab variable `PROJECT_GITLAB_TOKEN` into a new version only on change (looper#373). No version yet: Jody sets the variable. No value enters OpenTofu state.
 
@@ -442,7 +442,10 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
   emptied, `merger` and both checks removed, so `apply:ci` deletes the looper VMs' groups, the check machines' and the
   merger's, their accounts and grants. **Its image is still empty**: no VM and no data disk yet. **Left:** the second
   change, the project machine's image set, after which `apply:ci` makes the disk and the VM; and the looper image's `looper-vm project` (looper#373) and
-  `looper-vm hub` (looper#376), without which the VM's units fail and restart. Not seen live: the data disk's
+  `looper-vm hub` (looper#376), without which the VM's units fail and restart. Docker's data root is the data disk's
+  `docker` (2026-12-06: the boot disk was full of build images): the disk at `/mnt/disks/looper-data`, `cache` bind-mounted
+  at the cache, the old layout moved into it once, Docker switched each boot through `/etc/default/docker` (branch
+  `project/docker-data-root`; not yet seen on COS). Not seen live: the data disk's
   mount on COS, a replacement keeping it, Remote Control unattended. Tested with the ci stack's plan tests (the
   settings' cut-over quota), `tests/looper_vm_test.sh` and `tests/policy_test.sh`.
 - **The crates.io proxy, off the NAT (#136; Jody, 2026-11-30: "for Rust, we just run our own"):** in `tacplus-ci` and

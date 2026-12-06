@@ -338,7 +338,7 @@ looper run
 # (its parent builds what it commits), as the merger's app; never idle. Its cache is its persistent data disk
 # (looper-data), formatted only when it holds no filesystem, and mounted before anything starts; no disk, or no mount,
 # and nothing starts. The hub (its own unit) runs beside it, looper-vm hub, on the same disk.
-data=$root/dev/disk/by-id/google-looper-data
+data=$root/dev/disk/by-id/google-looper-data disk=$root/mnt/disks/looper-data
 project_world() {
   world "$image"
   printf '' > "$stub/attributes/looper-repo"; printf %s tacplus-dev > "$stub/attributes/looper-org"; printf %s project > "$stub/attributes/looper-role"
@@ -351,14 +351,16 @@ grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs 
   grep -qxF "iptables $cutoff" "$stub/iptables" && ok "the project machine runs looper-vm project for the org, with the socket, as its app" || fail "the project: exit $rc, docker: $(cat "$stub/docker")"
 [ "$rc" != 0 ] && ok "the project's exit 0 is not idle: systemd starts it again" || fail "the project's exit 0 ended the unit"
 looper post
-! grep -q -e resize -e Instances "$stub/calls" && [ ! -s "$stub/systemctl" ] && ok "the project machine never sizes itself down" || fail "the project resized: $(cat "$stub/calls" "$stub/systemctl")"
-grep -qxF "mkfs.ext4 -q -m 0 -L looper-data $data" "$stub/mount" && grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" &&
+! grep -q -e resize -e Instances "$stub/calls" && ! grep -q poweroff "$stub/systemctl" && ok "the project machine never sizes itself down" || fail "the project resized: $(cat "$stub/calls" "$stub/systemctl")"
+grep -qxF "mkfs.ext4 -q -m 0 -L looper-data $data" "$stub/mount" && grep -qxF "mount -o discard,defaults $data $disk" "$stub/mount" &&
   [ "$(grep -n -m1 "^mount -o discard" "$stub/mount" | cut -d: -f1)" -lt "$(grep -n -m1 '^mount --bind' "$stub/mount" | cut -d: -f1)" ] &&
-  ok "a new data disk is formatted, then mounted at the cache before it is used" || fail "the data disk: $(cat "$stub/mount")"
+  grep -qxF "mount --bind $disk/cache $root/var/lib/looper-cache" "$stub/mount" && grep -qxF "mount -o remount,bind,exec $root/var/lib/looper-cache" "$stub/mount" &&
+  ! grep -qxF "mount --bind $root/var/lib/looper-cache $root/var/lib/looper-cache" "$stub/mount" &&
+  ok "a new data disk is formatted, mounted at $disk, its cache bind-mounted at the cache (exec) before it is used" || fail "the data disk: $(cat "$stub/mount")"
 project_world
 echo 0 > "$stub/blkid-exit"
 looper run
-! grep -q '^mkfs' "$stub/mount" && grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" && grep -q '^docker run ' "$stub/docker" &&
+! grep -q '^mkfs' "$stub/mount" && grep -qxF "mount -o discard,defaults $data $disk" "$stub/mount" && grep -q '^docker run ' "$stub/docker" &&
   ok "a data disk with a filesystem is mounted, never formatted again" || fail "a used data disk: $(cat "$stub/mount")"
 project_world
 echo 8 > "$stub/blkid-exit"
@@ -380,7 +382,7 @@ looper run
 project_world
 looper hub
 grep -qxF "docker run --rm --name looper-hub --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus-dev -e LOOPER_MERGER_KEY=tacplus-merger -e LOOPER_ORG=tacplus-dev $image looper-vm hub --org tacplus-dev" "$stub/docker" &&
-  grep -qxF "mount -o discard,defaults $data $root/var/lib/looper-cache" "$stub/mount" && [ "$rc" = 1 ] &&
+  grep -qxF "mount -o discard,defaults $data $disk" "$stub/mount" && grep -qxF "mount --bind $disk/cache $root/var/lib/looper-cache" "$stub/mount" && [ "$rc" = 1 ] &&
   ok "the hub runs looper-vm hub beside the project's looper, on its data disk, and is started again on exit 0" || fail "the hub: exit $rc, docker: $(cat "$stub/docker")"
 world "$image"
 looper hub
@@ -389,6 +391,137 @@ project_world
 printf %s tacplus > "$stub/attributes/looper-repo"
 looper run
 [ "$rc" = 0 ] && ! grep -q '^docker run ' "$stub/docker" && ok "a project machine that names a repository runs nothing" || fail "a project with a repo: exit $rc"
+
+# Docker's data root on the data disk (2026-12-06: the 30 GB boot disk filled with the builds' images): the disk is
+# mounted at its own directory ($disk) and holds cache, bind-mounted at the cache, and docker, Docker's data root, out
+# of the looper's sight. Docker is switched before any container (DOCKER_OPTS in /etc/default/docker, a tmpfs on COS,
+# so once a boot), restarted alone, and its old root on the boot disk emptied once the switch is made. The old layout
+# (the disk's root the cache) is moved into cache once, entry by entry, nothing deleted.
+# tree DIR: DIR's entries (type, mode, name, link) and its files' contents, to compare.
+tree() { (cd "$1" && find . -mindepth 1 -printf '%y %m %p %l\n' | sort && find . -type f | sort | xargs -r cat | md5sum); }
+old_docker() { mkdir -p "$root/var/lib/docker/overlay2/l1" "$root/var/lib/docker/tmp" && echo layer > "$root/var/lib/docker/overlay2/l1/f"; }
+restart="systemctl restart --job-mode=ignore-dependencies docker.service"
+project_world
+old_docker
+looper run
+[ -d "$disk/cache" ] && [ -d "$disk/docker" ] && [ "$(ls -A "$disk" | tr '\n' ' ')" = "cache docker " ] && [ -z "$(ls -A "$disk/cache")" ] &&
+  grep -qF "the data disk's root moved into $disk/cache: 0 entries" "$work/out" &&
+  ok "a new disk gets an empty cache and docker" || fail "a new disk's layout: $(ls -A "$disk" "$disk/cache")"
+[ "$(cat "$root/etc/default/docker" 2>/dev/null)" = "DOCKER_OPTS=\"--data-root=$disk/docker\"" ] && [ "$(grep -cxF "$restart" "$stub/systemctl")" = 1 ] &&
+  [ "$(cat "$stub/docker-root")" = "$disk/docker" ] &&
+  ok "docker's data root is set to the disk's docker (DOCKER_OPTS) and docker restarted alone, once" || fail "the switch: $(cat "$root/etc/default/docker" "$stub/systemctl" 2>&1)"
+[ "$(sed -n '1,2p' "$stub/docker" | tr '\n' ' ')" = "docker info --format {{.DockerRootDir}} docker info --format {{.DockerRootDir}} " ] && grep -q '^docker run ' "$stub/docker" &&
+  ok "docker is switched (and asked for its root) before any other docker call" || fail "the switch's order: $(cat "$stub/docker")"
+[ -d "$root/var/lib/docker" ] && [ -z "$(ls -A "$root/var/lib/docker")" ] && grep -qE "docker's old data root $root/var/lib/docker emptied: -?[0-9]+ MB freed on the boot disk" "$work/out" &&
+  ok "the switch made, the old root on the boot disk is emptied and what it freed said" || fail "the old root: $(ls -AR "$root/var/lib/docker"; cat "$work/out")"
+# Both units run the script: the hub's, after the looper's this boot, mounts nothing again and restarts no docker.
+looper hub
+[ "$(grep -cxF "$restart" "$stub/systemctl")" = 1 ] && [ "$(grep -c '^mount -o discard' "$stub/mount")" = 1 ] && grep -q '^docker run --rm --name looper-hub ' "$stub/docker" &&
+  ok "the hub's run after the looper's restarts no docker and mounts nothing again" || fail "the hub after: $(cat "$stub/systemctl" "$stub/mount")"
+
+# The old layout: every entry of the disk's root (hidden ones, a docker of the looper's, a link) moved into cache,
+# lost+found kept at the root, nothing deleted or changed.
+old_layout() {
+  mkdir -p "$disk/lost+found" "$disk/work/tacplus" "$disk/project/children/c1" "$disk/hub/.config" "$disk/codex" "$disk/git/tacplus.git" "$disk/builds" "$disk/docker/x"
+  echo state > "$disk/project/state.md"; echo w > "$disk/work/tacplus/f"; echo c > "$disk/project/children/c1/RESULT.md"
+  echo sign-in > "$disk/hub/.config/token"; chmod 700 "$disk/hub"; echo k > "$disk/codex/auth.json"; echo g > "$disk/git/tacplus.git/HEAD"
+  echo d > "$disk/docker/x/y"; echo stamp > "$disk/.looper-vm"; echo dots > "$disk/..odd"; ln -s project/state.md "$disk/state-link"
+  echo lf > "$disk/lost+found/#12"
+}
+project_world
+echo 0 > "$stub/blkid-exit"
+old_layout
+before=$(tree "$disk")
+old_docker
+printf '%s\n' 'FOO=1' 'DOCKER_OPTS="--registry-mirror=https://mirror.gcr.io"' > "$work/default-docker" && mkdir -p "$root/etc/default" && cp "$work/default-docker" "$root/etc/default/docker"
+looper run
+after=$(mkdir -p "$work/cmp/lost+found" && cp -a "$disk/lost+found/." "$work/cmp/lost+found/" && cp -a "$disk/cache/." "$work/cmp/" && tree "$work/cmp"; rm -rf "${work:?}/cmp")
+[ "$before" = "$after" ] && [ "$(ls -A "$disk" | tr '\n' ' ')" = "cache docker lost+found " ] && [ -z "$(ls -A "$disk/docker")" ] &&
+  [ "$(cat "$disk/cache/hub/.config/token")" = sign-in ] && [ "$(stat -c %a "$disk/cache/hub")" = 700 ] &&
+  grep -qF "the data disk's root moved into $disk/cache: 10 entries" "$work/out" &&
+  ok "the old layout: every root entry but lost+found moved into cache, as it was, and an empty docker made" || fail "the old layout: $(diff <(echo "$before") <(echo "$after")); $(ls -A "$disk")"
+! grep -q '^mkfs' "$stub/mount" && grep -q '^docker run ' "$stub/docker" && grep -qxF "$restart" "$stub/systemctl" &&
+  ok "the old layout's disk is never formatted, docker is switched and the looper starts" || fail "the old layout's run: exit $rc, $(cat "$stub/mount" "$stub/docker")"
+[ "$(cat "$root/etc/default/docker")" = "FOO=1
+DOCKER_OPTS=\"--registry-mirror=https://mirror.gcr.io --data-root=$disk/docker\"" ] &&
+  ok "/etc/default/docker's other settings and options are kept, data-root added" || fail "the kept options: $(cat "$root/etc/default/docker")"
+# A next boot (a new /run and /etc): the disk is migrated already, nothing moves; docker is switched again.
+rm -rf "${root:?}/run" "${root:?}/etc" "$stub/docker-root" "$stub/mounted"; old_docker; : > "$stub/systemctl"; moves=$(grep -c "moved into" "$work/out")
+before=$(tree "$disk")
+looper run
+[ "$before" = "$(tree "$disk")" ] && [ "$(grep -c "moved into" "$work/out")" = "$moves" ] && grep -qxF "$restart" "$stub/systemctl" && [ -z "$(ls -A "$root/var/lib/docker")" ] &&
+  ok "a next boot moves nothing and switches docker again" || fail "a next boot: $(cat "$stub/systemctl")"
+# The same boot again (a restart of the unit): docker on the disk already, no restart, the old root left.
+: > "$stub/systemctl"; old_docker
+looper run
+! grep -q restart "$stub/systemctl" && [ -f "$root/var/lib/docker/overlay2/l1/f" ] && grep -q '^docker run ' "$stub/docker" &&
+  ok "docker on the disk already: no restart, nothing removed" || fail "already switched: $(cat "$stub/systemctl")"
+
+# A move cut short (a boot that ended in it): the rest is moved at the next; a name in both is never overwritten.
+project_world
+echo 0 > "$stub/blkid-exit"
+mkdir -p "$disk/cache.migrating/work" "$disk/git" && echo g > "$disk/git/HEAD" && echo w > "$disk/cache.migrating/work/f"
+looper run
+[ "$(cat "$disk/cache/work/f" "$disk/cache/git/HEAD" 2>/dev/null | tr '\n' ' ')" = "w g " ] && [ ! -e "$disk/cache.migrating" ] && grep -q '^docker run ' "$stub/docker" &&
+  ok "a move cut short is finished at the next boot" || fail "a resumed move: $(ls -AR "$disk")"
+project_world
+echo 0 > "$stub/blkid-exit"
+mkdir -p "$disk/cache.migrating" && echo moved > "$disk/cache.migrating/state.md" && echo root > "$disk/state.md"
+looper run
+[ "$rc" = 1 ] && [ "$(cat "$disk/cache.migrating/state.md")" = moved ] && [ "$(cat "$disk/state.md")" = root ] && [ ! -e "$disk/cache" ] &&
+  ! grep -q '^docker run ' "$stub/docker" && ! grep -q restart "$stub/systemctl" &&
+  ok "a name already moved is never overwritten: both kept, nothing starts" || fail "a collision: exit $rc, $(ls -AR "$disk")"
+project_world
+echo 0 > "$stub/blkid-exit"
+mkdir -p "$disk" && echo junk > "$disk/cache"
+looper run
+[ "$rc" = 1 ] && [ "$(cat "$disk/cache")" = junk ] && ! grep -q '^docker run ' "$stub/docker" && ok "a cache on the disk that is no directory: kept, nothing starts" || fail "a cache file: exit $rc"
+
+# The switch cannot be made: said, /etc/default/docker as it was, docker back on the boot disk, its old root kept,
+# and the looper still starts; not tried again this boot.
+project_world
+old_docker
+: > "$stub/restart-fails"
+looper run
+grep -qF "docker could not be restarted on $disk/docker: back to $root/var/lib/docker" "$work/out" && [ ! -e "$root/etc/default/docker" ] &&
+  [ -f "$root/var/lib/docker/overlay2/l1/f" ] && grep -q '^docker run --rm --name looper-vm ' "$stub/docker" && [ "$(grep -c restart "$stub/systemctl")" = 2 ] &&
+  ok "a restart that fails is said, the setting undone, the old root kept, and the looper starts" || fail "a failed restart: $(cat "$stub/systemctl" "$root/etc/default/docker" 2>&1)"
+rm -f "$stub/restart-fails"
+looper hub
+[ "$(grep -c restart "$stub/systemctl")" = 2 ] && grep -q '^docker run --rm --name looper-hub ' "$stub/docker" &&
+  ok "a switch that failed is not tried again this boot (the hub's container is not cut by a restart)" || fail "tried again: $(cat "$stub/systemctl")"
+project_world
+old_docker
+mkdir -p "$root/etc/default" && cp "$work/default-docker" "$root/etc/default/docker"
+: > "$stub/restart-ignores"
+looper run
+grep -qF "docker restarted, but its data root is [$root/var/lib/docker], not $disk/docker: back to $root/var/lib/docker" "$work/out" &&
+  cmp -s "$work/default-docker" "$root/etc/default/docker" && [ -f "$root/var/lib/docker/overlay2/l1/f" ] && grep -q '^docker run ' "$stub/docker" &&
+  ok "docker restarted on another root: said, its settings restored, nothing removed" || fail "the root unchanged: $(cat "$root/etc/default/docker")"
+project_world
+old_docker
+mkdir -p "$root/etc/docker" && echo '{"data-root": "/var/lib/docker", "live-restore": true}' > "$root/etc/docker/daemon.json"
+looper run
+! grep -q restart "$stub/systemctl" && [ ! -e "$root/etc/default/docker" ] && grep -qF "daemon.json sets docker's data-root: docker stays on $root/var/lib/docker" "$work/out" &&
+  [ -f "$root/var/lib/docker/overlay2/l1/f" ] && grep -q '^docker run ' "$stub/docker" &&
+  ok "a daemon.json that sets data-root is left (a flag too would stop docker), said" || fail "daemon.json's data-root: $(cat "$stub/systemctl")"
+project_world
+: > "$stub/docker-down"
+looper run
+! grep -q restart "$stub/systemctl" && grep -qF "docker's data root is [], not $root/var/lib/docker: left as it is" "$work/out" &&
+  ok "docker that does not answer is not switched" || fail "docker down: $(cat "$stub/systemctl")"
+
+# Not the project machine: nothing of it, Docker's root and the boot disk's /var/lib/docker untouched.
+for r in '' check merger; do
+  world "$image"
+  [ -z "$r" ] || printf %s "$r" > "$stub/attributes/looper-role"
+  [ "$r" != merger ] || { printf '' > "$stub/attributes/looper-repo"; printf %s tacplus-dev > "$stub/attributes/looper-org"; }
+  old_docker
+  looper run
+  ! grep -q '^docker info' "$stub/docker" && ! grep -q restart "$stub/systemctl" && [ ! -e "$disk" ] && [ ! -e "$root/etc" ] &&
+    [ -f "$root/var/lib/docker/overlay2/l1/f" ] && ! grep -q "$disk" "$stub/mount" && grep -q '^docker run ' "$stub/docker" &&
+    ok "a ${r:-looper} machine: no data disk, docker's root not touched" || fail "a ${r:-looper} machine: $(cat "$stub/docker" "$stub/systemctl" "$stub/mount")"
+done
 
 # A role it does not know: nothing runs.
 world "$image"
