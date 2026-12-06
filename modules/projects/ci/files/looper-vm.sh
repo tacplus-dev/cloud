@@ -174,7 +174,8 @@ data_layout() {
 }
 
 # docker_root: Docker's data root on the data disk's docker directory (the boot disk, 30 GB, filled with the builds'
-# images). COS's docker.service reads DOCKER_OPTS from /etc/default/docker, and /etc is a tmpfs, so each boot's Docker
+# images). COS's docker.service reads DOCKER_OPTS from /etc/default/docker (EnvironmentFile; COS's own file sets only
+# REGISTRY_MIRROR, kept; its daemon.json sets no data-root), and /etc is a tmpfs, so each boot's Docker
 # starts on /var/lib/docker and is switched here, before any container: the option added to that file (what it held
 # kept, restored on failure), Docker restarted alone (--job-mode=ignore-dependencies: the units that require it, this
 # one too, are not restarted with it), and asked until it answers with the new root. Then the old root's contents, on
@@ -225,14 +226,15 @@ docker_restore() {
 
 # docker_freed: once Docker answers with the data disk's root after docker_root switched it (docker-root-old, this
 # boot's), the old root's contents removed (never crossing into a mount), and the space that freed said. The old root
-# is /var/lib/docker on the boot disk, never the data disk.
+# is /var/lib/docker on the boot disk, never the data disk. Its daemon.json is kept: COS's docker.service copies it to
+# /etc/docker at each start, its one persistent setting.
 docker_freed() {
   local old before after
   old=$(cat "$state/docker-root-old" 2>/dev/null) || return 0
   rm -f "$state/docker-root-old"
   [ "$old" = "$root/var/lib/docker" ] && [ "$old" != "$disk/docker" ] && [ -d "$old" ] || return 0
   before=$(df -Pk "$old" 2>/dev/null | awk 'NR == 2 { print $4 }')
-  find "$old" -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system {} + 2>/dev/null || log "docker's old data root $old could not all be removed"
+  find "$old" -mindepth 1 -maxdepth 1 ! -name daemon.json -exec rm -rf --one-file-system {} + 2>/dev/null || log "docker's old data root $old could not all be removed"
   after=$(df -Pk "$old" 2>/dev/null | awk 'NR == 2 { print $4 }')
   log "docker's old data root $old emptied: $(((${after:-0} - ${before:-0}) / 1024)) MB freed on the boot disk"
 }

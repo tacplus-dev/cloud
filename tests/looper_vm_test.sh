@@ -21,8 +21,10 @@
 # attempt's errors; a start refused is tried again at the next kick, no backoff. One not needed or unreadable is left;
 # one running is asked too, its answer logged, and left while it checks, restarted (stopped and started again, at most
 # once in LOOPER_VM_STALL) when needed says its check is down, lost or none started (#153); one that stopped soon after its start,
-# still needed, is started again after a backoff. A check machine that fails five times in a row stops. Needs bash and
-# coreutils' timeout.
+# still needed, is started again after a backoff. A check machine that fails five times in a row stops. The project
+# machine's data disk is mounted at its own directory, its cache bind-mounted at the cache and its docker Docker's data
+# root (switched once a boot, the boot disk's old root emptied); its old layout moved into cache once, nothing deleted;
+# no other machine's path changes. Needs bash and coreutils' timeout.
 #
 #   tests/looper_vm_test.sh
 set -uo pipefail
@@ -399,7 +401,8 @@ looper run
 # (the disk's root the cache) is moved into cache once, entry by entry, nothing deleted.
 # tree DIR: DIR's entries (type, mode, name, link) and its files' contents, to compare.
 tree() { (cd "$1" && find . -mindepth 1 -printf '%y %m %p %l\n' | sort && find . -type f | sort | xargs -r cat | md5sum); }
-old_docker() { mkdir -p "$root/var/lib/docker/overlay2/l1" "$root/var/lib/docker/tmp" && echo layer > "$root/var/lib/docker/overlay2/l1/f"; }
+# old_docker: the boot disk's docker root, with images and COS's persistent daemon.json (docker.service copies it to /etc).
+old_docker() { mkdir -p "$root/var/lib/docker/overlay2/l1" "$root/var/lib/docker/tmp" && echo layer > "$root/var/lib/docker/overlay2/l1/f" && echo '{}' > "$root/var/lib/docker/daemon.json"; }
 restart="systemctl restart --job-mode=ignore-dependencies docker.service"
 project_world
 old_docker
@@ -412,8 +415,8 @@ looper run
   ok "docker's data root is set to the disk's docker (DOCKER_OPTS) and docker restarted alone, once" || fail "the switch: $(cat "$root/etc/default/docker" "$stub/systemctl" 2>&1)"
 [ "$(sed -n '1,2p' "$stub/docker" | tr '\n' ' ')" = "docker info --format {{.DockerRootDir}} docker info --format {{.DockerRootDir}} " ] && grep -q '^docker run ' "$stub/docker" &&
   ok "docker is switched (and asked for its root) before any other docker call" || fail "the switch's order: $(cat "$stub/docker")"
-[ -d "$root/var/lib/docker" ] && [ -z "$(ls -A "$root/var/lib/docker")" ] && grep -qE "docker's old data root $root/var/lib/docker emptied: -?[0-9]+ MB freed on the boot disk" "$work/out" &&
-  ok "the switch made, the old root on the boot disk is emptied and what it freed said" || fail "the old root: $(ls -AR "$root/var/lib/docker"; cat "$work/out")"
+[ "$(ls -A "$root/var/lib/docker")" = daemon.json ] && grep -qE "docker's old data root $root/var/lib/docker emptied: -?[0-9]+ MB freed on the boot disk" "$work/out" &&
+  ok "the switch made, the old root on the boot disk is emptied (its daemon.json kept) and what it freed said" || fail "the old root: $(ls -AR "$root/var/lib/docker"; cat "$work/out")"
 # Both units run the script: the hub's, after the looper's this boot, mounts nothing again and restarts no docker.
 looper hub
 [ "$(grep -cxF "$restart" "$stub/systemctl")" = 1 ] && [ "$(grep -c '^mount -o discard' "$stub/mount")" = 1 ] && grep -q '^docker run --rm --name looper-hub ' "$stub/docker" &&
@@ -433,7 +436,7 @@ echo 0 > "$stub/blkid-exit"
 old_layout
 before=$(tree "$disk")
 old_docker
-printf '%s\n' 'FOO=1' 'DOCKER_OPTS="--registry-mirror=https://mirror.gcr.io"' > "$work/default-docker" && mkdir -p "$root/etc/default" && cp "$work/default-docker" "$root/etc/default/docker"
+printf '%s\n' 'REGISTRY_MIRROR="--registry-mirror=https://mirror.gcr.io"' 'DOCKER_OPTS="--log-level=warn"' > "$work/default-docker" && mkdir -p "$root/etc/default" && cp "$work/default-docker" "$root/etc/default/docker"
 looper run
 after=$(mkdir -p "$work/cmp/lost+found" && cp -a "$disk/lost+found/." "$work/cmp/lost+found/" && cp -a "$disk/cache/." "$work/cmp/" && tree "$work/cmp"; rm -rf "${work:?}/cmp")
 [ "$before" = "$after" ] && [ "$(ls -A "$disk" | tr '\n' ' ')" = "cache docker lost+found " ] && [ -z "$(ls -A "$disk/docker")" ] &&
@@ -442,14 +445,14 @@ after=$(mkdir -p "$work/cmp/lost+found" && cp -a "$disk/lost+found/." "$work/cmp
   ok "the old layout: every root entry but lost+found moved into cache, as it was, and an empty docker made" || fail "the old layout: $(diff <(echo "$before") <(echo "$after")); $(ls -A "$disk")"
 ! grep -q '^mkfs' "$stub/mount" && grep -q '^docker run ' "$stub/docker" && grep -qxF "$restart" "$stub/systemctl" &&
   ok "the old layout's disk is never formatted, docker is switched and the looper starts" || fail "the old layout's run: exit $rc, $(cat "$stub/mount" "$stub/docker")"
-[ "$(cat "$root/etc/default/docker")" = "FOO=1
-DOCKER_OPTS=\"--registry-mirror=https://mirror.gcr.io --data-root=$disk/docker\"" ] &&
+[ "$(cat "$root/etc/default/docker")" = "REGISTRY_MIRROR=\"--registry-mirror=https://mirror.gcr.io\"
+DOCKER_OPTS=\"--log-level=warn --data-root=$disk/docker\"" ] &&
   ok "/etc/default/docker's other settings and options are kept, data-root added" || fail "the kept options: $(cat "$root/etc/default/docker")"
 # A next boot (a new /run and /etc): the disk is migrated already, nothing moves; docker is switched again.
 rm -rf "${root:?}/run" "${root:?}/etc" "$stub/docker-root" "$stub/mounted"; old_docker; : > "$stub/systemctl"; moves=$(grep -c "moved into" "$work/out")
 before=$(tree "$disk")
 looper run
-[ "$before" = "$(tree "$disk")" ] && [ "$(grep -c "moved into" "$work/out")" = "$moves" ] && grep -qxF "$restart" "$stub/systemctl" && [ -z "$(ls -A "$root/var/lib/docker")" ] &&
+[ "$before" = "$(tree "$disk")" ] && [ "$(grep -c "moved into" "$work/out")" = "$moves" ] && grep -qxF "$restart" "$stub/systemctl" && [ "$(ls -A "$root/var/lib/docker")" = daemon.json ] &&
   ok "a next boot moves nothing and switches docker again" || fail "a next boot: $(cat "$stub/systemctl")"
 # The same boot again (a restart of the unit): docker on the disk already, no restart, the old root left.
 : > "$stub/systemctl"; old_docker
