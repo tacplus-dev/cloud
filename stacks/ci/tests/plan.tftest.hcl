@@ -1366,8 +1366,8 @@ run "project_vm" {
     error_message = "The project machine's group is not at 1, replacing its VM with no surge (the data disk attaches to one VM)."
   }
   assert {
-    condition     = google_kms_crypto_key_iam_binding.signer["tacplus-merger"].members == toset(["serviceAccount:merger@tacplus-ci.iam.gserviceaccount.com", "serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"]) && !contains(google_kms_crypto_key_iam_binding.signer["tacplus-looper"].members, "serviceAccount:project@tacplus-ci.iam.gserviceaccount.com")
-    error_message = "The merger's key is not signed by the merger's machine and the project machine alone, or the project machine signs with the reports' key."
+    condition     = google_kms_crypto_key_iam_binding.signer["tacplus-merger"].members == toset(["serviceAccount:merger@tacplus-ci.iam.gserviceaccount.com", "serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"]) && google_kms_crypto_key_iam_binding.signer["tacplus-looper"].members == toset(["principalSet://iam.googleapis.com/projects/333/locations/global/workloadIdentityPools/gitlab-loopers/attribute.role/88136765:main:true:kicker", "principalSet://iam.googleapis.com/projects/333/locations/global/workloadIdentityPools/gitlab-loopers/attribute.role/88136765:main:true:looper-plan", "principalSet://iam.googleapis.com/projects/333/locations/global/workloadIdentityPools/gitlab-loopers/attribute.role/88136765:main:true:looper-report", "principalSet://iam.googleapis.com/projects/333/locations/global/workloadIdentityPools/gitlab-loopers/attribute.role/88136765:main:true:looper-scan", "serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"])
+    error_message = "The merger's key is not signed by the merger's machine and the project machine alone, or the reports' key has the wrong signers."
   }
   assert {
     condition     = google_secret_manager_secret_iam_binding.looper_model_token[0].members == toset(["serviceAccount:project@tacplus-ci.iam.gserviceaccount.com"]) && length(google_secret_manager_secret_iam_binding.looper_model_token_adder) == 1 && google_project_iam_member.reserved_vm_log["project"].role == "roles/logging.logWriter"

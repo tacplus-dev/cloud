@@ -21,7 +21,7 @@
 # (github-apps.tf's local.app_signers): tacplus-manager until tacplus-check and tacplus-merger exist (the hub, for Jody,
 # 2026-11-25: no new App to go live; no looper VM signs with it, variables.tf), then those. A check machine's account
 # may also stop its own group's VM, and the merger's start the check machines' (the resizer role, conditioned on the
-# groups' names). Neither reads the model token or signs with the reports' key.
+# groups' names). Neither check nor merger reads the model token or signs with the reports' key.
 #
 # The project machine (#157; tacplus-dev/roadmap decisions/project-looper-2026-12-02.md, points 1, 2 and 6; Jody,
 # 2026-12-02), role project: tac.plus's one always-on machine, which replaces the looper VMs, the merger and the check
@@ -33,7 +33,8 @@
 # it outlives every replacement of the VM, and its destroy is refused (prevent_destroy). Made while the machine has an
 # image, as its VM is: the quotas hold it only once the looper VMs and the tacplus check machine are gone (modules/
 # settings, ci_cpus and ci_disks). Its account writes logs, reads the model token (looper-vms.tf), may become hub-audit
-# (the audit's reads, read-only, hub-audit.tf), and signs with the merger's key, tacplus-merger: a model-running
+# (the audit's reads, read-only, hub-audit.tf), signs with the reports' key for its models, and signs with the merger's
+# key, tacplus-merger: a model-running
 # machine with the bypass of main's ruleset, deliberately (variables.tf, reserved_vms), until a dedicated identity
 # replaces it when the gate returns for the release.
 
