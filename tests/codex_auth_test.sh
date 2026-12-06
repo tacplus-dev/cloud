@@ -18,10 +18,10 @@ esac
 STUB
 chmod +x "$t/gcloud"
 export PATH="$t:$PATH" CALLS="$t/calls" OLD="$t/old" ADDED="$t/added"
-out=$(env -u CODEX_AUTH_JSON_B64 -u HUB_SIGN_IN_CODE "$here/ci/codex-auth.sh")
-[ "$out" = "$(printf '%s\n%s' 'codex-auth: variable is unset; skipping' 'hub-sign-in: variable is unset; skipping')" ] && [ ! -e "$CALLS" ]
-for var in CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE; do
-  unset CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE
+out=$(env -u CODEX_AUTH_JSON_B64 -u HUB_SIGN_IN_CODE -u PROJECT_GITLAB_TOKEN "$here/ci/codex-auth.sh")
+[ "$out" = "$(printf '%s\n%s\n%s' 'codex-auth: variable is unset; skipping' 'hub-sign-in: variable is unset; skipping' 'project-gitlab-token: variable is unset; skipping')" ] && [ ! -e "$CALLS" ]
+for var in CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE PROJECT_GITLAB_TOKEN; do
+  unset CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE PROJECT_GITLAB_TOKEN
   export "$var=$(printf '%s%s' 'fake' 'value')"
   rm -f "$OLD" "$ADDED" "$CALLS" "$t/out"
   "$here/ci/codex-auth.sh" >> "$t/out"
@@ -38,7 +38,7 @@ for var in CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE; do
   if FAIL_ACCESS=1 "$here/ci/codex-auth.sh" > "$t/out" 2>&1; then exit 1; fi
   [ ! -e "$ADDED" ]
   if grep -F "${!var}" "$CALLS" "$t/out"; then exit 1; fi
-  if [ "$var" = CODEX_AUTH_JSON_B64 ]; then secret=codex-auth; else secret=hub-sign-in; fi
+  case $var in CODEX_AUTH_JSON_B64) secret=codex-auth ;; HUB_SIGN_IN_CODE) secret=hub-sign-in ;; *) secret=project-gitlab-token ;; esac
   grep -q "secrets versions add $secret " "$CALLS"
 done
 echo 'secret writer tests passed'

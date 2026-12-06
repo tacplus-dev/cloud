@@ -1,6 +1,8 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-05.
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by the project looper.
+
+- The project looper's parent reads `project-gitlab-token` in tacplus-ci (a GitLab `read_api` token of tacplus-dev, for the private pipelines' results); the protected main pipeline copies the masked GitLab variable `PROJECT_GITLAB_TOKEN` into a new version only on change (looper#373). No version yet: Jody sets the variable. No value enters OpenTofu state.
 
 - The hub reads `hub-sign-in` in tacplus-ci; the protected main pipeline writes the masked `HUB_SIGN_IN_CODE` only on change, in its first stage. No value enters OpenTofu state.
 

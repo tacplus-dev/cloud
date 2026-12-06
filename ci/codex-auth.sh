@@ -25,3 +25,4 @@ write_secret() {
 }
 write_secret codex-auth "${CODEX_AUTH_JSON_B64:-}"
 write_secret hub-sign-in "${HUB_SIGN_IN_CODE:-}"
+write_secret project-gitlab-token "${PROJECT_GITLAB_TOKEN:-}"

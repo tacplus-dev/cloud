@@ -1277,6 +1277,13 @@ pipeline. Its first-stage writer adds the code to `hub-sign-in` in `tacplus-ci` 
 that secret every 10 seconds. The code expires in about an hour and is valid for that login only. Remove the GitLab
 variable after the pipeline runs. The secret is created without a version by OpenTofu.
 
+The project looper (tacplus-dev/looper#373) reads `project-gitlab-token` in `tacplus-ci` the same way: a GitLab
+`read_api` token of the tacplus-dev group (fleet-seatrials' deploy pipelines, the heads run's report and
+tacplus-dev/build's records are private; the project machine has no GitLab identity otherwise). Jody makes the token
+in GitLab, sets it as this repository's protected, masked variable `PROJECT_GITLAB_TOKEN`, and runs the protected
+main pipeline; the first-stage writer adds a version only when it changed. The parent alone reads it (the children
+of the project looper hold no GitLab credential); it writes nothing on GitLab. Rotate it the same way.
+
 The VM's account `looper-vm-<repo>`, keyless, writes logs, reads the secret `looper-model-token` and no other, signs
 with `tacplus-looper`'s key (never `tacplus-manager`'s), and resizes its own group alone (the custom role
 `looperVmResizer`: an instance group's get and update, conditioned on the group's name). The kicker's jobs (the looper
