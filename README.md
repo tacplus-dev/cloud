@@ -1268,6 +1268,12 @@ The project machine also reads `codex-auth` in `tacplus-ci`: its latest version 
 adds a version only when it changes. To replace it, set the variable again and run the protected main pipeline.
 The value never enters OpenTofu state.
 
+To sign the project machine's hub in, open the sign-in URL in the hub's log and obtain the one-time
+`code#state`. Set it as the protected, masked GitLab variable `HUB_SIGN_IN_CODE`, then run the protected main
+pipeline. Its first-stage writer adds the code to `hub-sign-in` in `tacplus-ci` only if it changed; the hub polls
+that secret every 10 seconds. The code expires in about an hour and is valid for that login only. Remove the GitLab
+variable after the pipeline runs. The secret is created without a version by OpenTofu.
+
 The VM's account `looper-vm-<repo>`, keyless, writes logs, reads the secret `looper-model-token` and no other, signs
 with `tacplus-looper`'s key (never `tacplus-manager`'s), and resizes its own group alone (the custom role
 `looperVmResizer`: an instance group's get and update, conditioned on the group's name). The kicker's jobs (the looper

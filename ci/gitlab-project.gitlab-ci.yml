@@ -236,18 +236,18 @@ apply:ci:
   needs: [tools, plan:ci]
   variables: { STACK: ci }
 
-# Serialize comparisons and writes, after the secret and its IAM exist.
+# Serialize comparisons and writes. Run in the first stage: only the job identity is needed, and hub codes expire.
 codex-auth:
   extends: .gcp
-  stage: gitlab
-  needs: [apply:ci]
+  stage: lint
+  needs: []
   resource_group: codex-auth
   rules:
     - if: $CLOUD_AUDIT == "true"
       when: never
     - if: $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
   script:
-    - cd src && if [ -z "${CODEX_AUTH_JSON_B64:-}" ]; then ci/codex-auth.sh; else source ci/lib.sh && ci_gcp && ci/codex-auth.sh; fi
+    - cd src && if [ -z "${CODEX_AUTH_JSON_B64:-}${HUB_SIGN_IN_CODE:-}" ]; then ci/codex-auth.sh; else source ci/lib.sh && : "${GCP_ID_TOKEN:?}" "${GCP_WIF_PROVIDER:?}" "${GCP_DEPLOY_SA:?}" && ci_federate gcp "$GCP_DEPLOY_SA" && ci/codex-auth.sh; fi
 
 plan:dev:
   extends: .plan

@@ -179,6 +179,8 @@ for s in folder ci dev gitlab anthropic; do
 done
 ok "each apply needs its own plan and applies that saved plan, in its environment, one at a time"
 # ci after dev (#30): the ci stack reads the dev project's number, for the reader's account's federation.
+[ "$(q '.["codex-auth"].stage')" = lint ] && [ "$(q '.["codex-auth"].needs | length')" = 0 ] &&
+  ok "the secret writer starts in the first stage without dependencies" || fail "the secret writer must start without dependencies in lint"
 [ "$(q '.["plan:ci"].needs | join(",")')" = "tools,apply:dev" ] && [ "$(q '.["plan:dev"].needs | join(",")')" = "tools,apply:folder" ] &&
   [ "$(q '.["plan:gitlab"].needs | join(",")')" = "tools,apply:ci" ] && [[ $(q '.["plan:folder"].needs | join(",")') == tools,fmt,validate,tflint,shellcheck,policy,test,security ]] &&
   [ "$(q '.["plan:anthropic"].needs | join(",")')" = "$(q '.["plan:folder"].needs | join(",")')" ] &&

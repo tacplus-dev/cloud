@@ -118,3 +118,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-12-02 looper issue Tag releases (<repo>/vX.Y.Z) publish to a tacplus-ci Artifact Registry through a provider for build's protected tags (tacplus#223) (#148)
 
 - 2026-12-04 looper#385: Add the project machine’s Codex credential secret and pipeline version writer.
+- 2026-12-05: Declare the hub sign-in secret and write its one-time code from the protected main pipeline.

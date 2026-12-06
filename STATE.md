@@ -1,6 +1,8 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-04.
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-05.
+
+- The hub reads `hub-sign-in` in tacplus-ci; the protected main pipeline writes the masked `HUB_SIGN_IN_CODE` only on change, in its first stage. No value enters OpenTofu state.
 
 - The project machine reads `codex-auth` in tacplus-ci; the protected main pipeline copies the masked GitLab variable `CODEX_AUTH_JSON_B64` into a new version only on change (looper#385). No value enters OpenTofu state.
 
