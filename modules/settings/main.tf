@@ -438,11 +438,13 @@ output "reserved_vms" {
 # quota is 32: Jody's yes of 2026-12-02, the decision's addendum; #161). The cut-over is two changes, so that no apply
 # makes the project machine's disk and VM while the old machines' still count against the quotas (ci_cpus, ci_disks):
 # first looper_vms emptied and merger, check-tacplus and check-tacplus-dev removed (the kick, the merger's, went with
-# it), the project machine still without an image, so no VM and no data disk; then its image set.
+# it), the project machine still without an image, so no VM and no data disk; then its image set (2026-12-05, on
+# Jody's "we need to get everything back online and going": the looper image main-1358490, which has looper-vm project
+# and looper-vm hub, tacplus-dev/looper#373 and #376).
 output "project_vm" {
   description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
   value = {
-    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger" }
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c", key = "tacplus-merger" }
   }
 }
 
