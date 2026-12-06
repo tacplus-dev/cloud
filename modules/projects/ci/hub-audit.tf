@@ -100,7 +100,7 @@ resource "google_project_iam_member" "hub_audit_registries" {
 # JSON payloads cannot be filtered by a view. Three days limits duplicate storage cost; only new entries are captured.
 resource "google_logging_project_bucket_config" "hub_audit_project" {
   project        = google_project.ci.project_id
-  location       = "global"
+  location       = var.region
   bucket_id      = "hub-audit-project"
   retention_days = 3
   depends_on     = [terraform_data.iam_ready]
@@ -109,13 +109,13 @@ resource "google_logging_project_bucket_config" "hub_audit_project" {
 resource "google_logging_project_sink" "hub_audit_project" {
   project     = google_project.ci.project_id
   name        = "hub-audit-project"
-  destination = "logging.googleapis.com/projects/${google_project.ci.project_id}/locations/global/buckets/${google_logging_project_bucket_config.hub_audit_project.bucket_id}"
+  destination = "logging.googleapis.com/projects/${google_project.ci.project_id}/locations/${var.region}/buckets/${google_logging_project_bucket_config.hub_audit_project.bucket_id}"
   filter      = "logName=\"projects/${google_project.ci.project_id}/logs/gcplogs-docker-driver\" AND resource.type=\"gce_instance\" AND jsonPayload.instance.name=~\"^project-[a-z0-9]+$\""
 }
 
 resource "google_logging_log_view" "hub_audit_project" {
   name   = "hub-audit-project"
-  bucket = "projects/${google_project.ci.project_id}/locations/global/buckets/${google_logging_project_bucket_config.hub_audit_project.bucket_id}"
+  bucket = "projects/${google_project.ci.project_id}/locations/${var.region}/buckets/${google_logging_project_bucket_config.hub_audit_project.bucket_id}"
   filter = "LOG_ID(\"gcplogs-docker-driver\")"
 }
 
@@ -126,7 +126,7 @@ resource "google_project_iam_member" "hub_audit_project" {
   member  = local.hub_audit_member
   condition {
     title      = "hub-audit-project only"
-    expression = "resource.name == \"projects/${google_project.ci.project_id}/locations/global/buckets/hub-audit-project/views/hub-audit-project\""
+    expression = "resource.name == \"projects/${google_project.ci.project_id}/locations/${var.region}/buckets/hub-audit-project/views/hub-audit-project\""
   }
   depends_on = [google_service_account.hub_audit, google_logging_log_view.hub_audit_project]
 }

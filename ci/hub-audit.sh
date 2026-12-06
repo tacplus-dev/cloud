@@ -154,7 +154,7 @@ project_entries() {
   [ -f "$tmp/auth" ] || return 1
   while :; do
     n=$((n + 1))
-    jq -nc --arg page "$page" '{resourceNames: ["projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project"], orderBy: "timestamp desc", pageSize: 150} + (if $page == "" then {} else {pageToken: $page} end)' > "$f.body"
+    jq -nc --arg page "$page" --arg view "projects/tacplus-ci/locations/$region/buckets/hub-audit-project/views/hub-audit-project" '{resourceNames: [$view], orderBy: "timestamp desc", pageSize: 150} + (if $page == "" then {} else {pageToken: $page} end)' > "$f.body"
     code=$(curl -sS -o "$f.page" -w '%{http_code}' -X POST -H @"$tmp/auth" -H 'Content-Type: application/json' --data-binary @"$f.body" "$logging/v2/entries:list" 2> "$f.err")
     if [ "$code" != 200 ] || ! jq -e 'type == "object"' "$f.page" > /dev/null 2>&1; then
       { echo "HTTP ${code:-none}"; cat "$f.page" 2>/dev/null; } >> "$f.err"

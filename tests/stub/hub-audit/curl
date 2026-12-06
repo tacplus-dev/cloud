@@ -46,8 +46,8 @@ if [[ $url =~ ^$STUB_LOGGING_API/v2/entries:list$ ]]; then
   [ "$method" = POST ] && [ -n "$type" ] && [ "${body#@}" != "$body" ] && [ -f "${body#@}" ] && [ "${#q[@]}" = 0 ] ||
     { echo "stub curl: entries:list is a POST of a JSON file" >&2; exit 99; }
   b=$(cat "${body#@}")
-  if [ "$(jq -r '.resourceNames[0]' <<< "$b")" = "projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project" ]; then
-    [ "$(jq -c '{resourceNames,orderBy,pageSize}' <<< "$b")" = '{"resourceNames":["projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project"],"orderBy":"timestamp desc","pageSize":150}' ] || exit 99
+  if [ "$(jq -r '.resourceNames[0]' <<< "$b")" = "projects/tacplus-ci/locations/us-central1/buckets/hub-audit-project/views/hub-audit-project" ]; then
+    [ "$(jq -c '{resourceNames,orderBy,pageSize}' <<< "$b")" = '{"resourceNames":["projects/tacplus-ci/locations/us-central1/buckets/hub-audit-project/views/hub-audit-project"],"orderBy":"timestamp desc","pageSize":150}' ] || exit 99
     echo "curl tacplus-ci project first" >> "$STUB_LOG"
     cp "$STUB_AUDIT/tacplus-ci/project-log.json" "$out"
     printf 200

@@ -143,7 +143,8 @@ source_check() {
 }
 
 plan_check() {
-  local p out
+  local p out audit_region
+  audit_region=$(ci_tmp=${TMPDIR:-/tmp} source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" && ci_region) || return 1
   for p in "$@"; do
     jq -e '.resource_changes | type == "array"' "$p" >/dev/null 2>&1 || { refuse "$p is not a plan (tofu show -json of a saved plan)"; continue; }
     out=$(jq -r '
@@ -265,7 +266,7 @@ plan_check() {
            # hub-audit'"'"'s viewAccessor (#85): in a member alone, conditioned on its project'"'"'s view hub-audit-autoscaler alone.
            (select($b.role == "roles/logging.viewAccessor") | $b.members[] | select(. == $audit)
             | select($rc.type != "google_project_iam_member"
-                or ((($after.condition // [] | map(.expression)) != ["resource.name == \"projects/\($after.project)/locations/global/buckets/_Default/views/\($audit_view)\""]) and (($after.condition // [] | map(.expression)) != ["resource.name == \"projects/tacplus-ci/locations/global/buckets/hub-audit-project/views/hub-audit-project\""] or $after.project != "tacplus-ci")))
+                or ((($after.condition // [] | map(.expression)) != ["resource.name == \"projects/\($after.project)/locations/global/buckets/_Default/views/\($audit_view)\""]) and (($after.condition // [] | map(.expression)) != ["resource.name == \"projects/tacplus-ci/locations/\($audit_region)/buckets/hub-audit-project/views/hub-audit-project\""] or $after.project != "tacplus-ci")))
             | "\($a) grants \($b.role) to \(.) but on the view \($audit_view) of its project alone (a google_project_iam_member, its condition resource.name == \"projects/\($after.project // "PROJECT")/locations/global/buckets/_Default/views/\($audit_view)\"): the audit'"'"'s account reads the cluster autoscaler'"'"'s log alone (#85)"),
            (select($b.role | IN($audit_roles[], "roles/logging.viewAccessor") | not) | $b.members[] | select(. == $audit)
             # Its registries role (#115), on its own project alone, in a member.
@@ -339,7 +340,7 @@ plan_check() {
          | (select($after.network_config[0].enable_private_nodes == false) | "\($a) has public nodes (network_config.enable_private_nodes)"),
            (select($after.node_config[0].image_type != "COS_CONTAINERD")
             | "\($a) does not run Container-Optimized OS (node_config.image_type is not COS_CONTAINERD)")))' --arg pipeline "serviceAccount:$pipeline_sa" \
-      --arg audit "serviceAccount:$audit_sa" --arg audit_view "$audit_view" --arg audit_view_filter "$audit_view_filter" \
+      --arg audit "serviceAccount:$audit_sa" --arg audit_region "$audit_region" --arg audit_view "$audit_view" --arg audit_view_filter "$audit_view_filter" \
       --arg audit_registries_role "$audit_registries_role" --argjson audit_registries_permissions "$audit_registries_permissions" \
       --arg release_repository "$release_repository" --arg release_project "$release_project" --arg release_publisher "$release_publisher" \
       --arg vm_types "$vm_types" --arg vm_admitted_types "$vm_admitted_types" --arg vm_admitted_names "$vm_admitted_names" \

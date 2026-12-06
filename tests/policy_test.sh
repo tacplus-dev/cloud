@@ -183,6 +183,8 @@ refuses "a plan granting hub-audit viewAccessor on another project's view (#85)"
 refuses "a plan with hub-audit in a viewAccessor binding, conditioned or not (#85)" "google_project_iam_binding.view_accessors grants roles/logging.viewAccessor to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com" plan "$fx/plans/hub-audit-accessor-binding.json"
 refuses "a plan granting hub-audit logging.viewer (#85)" "grants roles/logging.viewer to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com: the audit's account reads only" plan "$fx/plans/hub-audit-logging-viewer.json"
 refuses "a plan widening the view hub-audit-autoscaler's filter (#85)" "the view hub-audit-autoscaler filters" plan "$fx/plans/hub-audit-autoscaler-wide.json"
+passes "a plan granting hub-audit its regional project log view" plan "$fx/plans/hub-audit-project-regional.json"
+refuses "a plan granting hub-audit the global project log view" "grants roles/logging.viewAccessor to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com" plan "$fx/plans/hub-audit-project-global.json"
 # The registries' IAM (#115): hub-audit's own role on each project lists the repositories and reads their policies,
 # never an image; granted on its own project alone. The release registry: release-publish alone writes, service
 # accounts alone read, no other role.
