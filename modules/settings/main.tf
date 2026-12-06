@@ -440,11 +440,12 @@ output "reserved_vms" {
 # first looper_vms emptied and merger, check-tacplus and check-tacplus-dev removed (the kick, the merger's, went with
 # it), the project machine still without an image, so no VM and no data disk; then its image set (2026-12-05, on
 # Jody's "we need to get everything back online and going": the looper image main-1358490, which has looper-vm project
-# and looper-vm hub, tacplus-dev/looper#373 and #376).
+# and looper-vm hub, tacplus-dev/looper#373 and #376). Updated to main-9432d82 (Jody 2026-12-06): it adds the
+# Codex CLI in the image (tacplus-dev/looper#388) and lets the hub answer Remote Control's one-time consent (#391).
 output "project_vm" {
   description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
   value = {
-    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c", key = "tacplus-merger" }
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:3bcb8feb156ebdc1dabf984b2b9aee39acccf2d0d97113ca6a0d65ff4dbfaeef", key = "tacplus-merger" }
   }
 }
 
