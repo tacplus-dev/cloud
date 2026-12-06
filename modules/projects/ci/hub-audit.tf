@@ -103,6 +103,7 @@ resource "google_logging_project_bucket_config" "hub_audit_project" {
   location       = "global"
   bucket_id      = "hub-audit-project"
   retention_days = 3
+  depends_on     = [terraform_data.iam_ready]
 }
 
 resource "google_logging_project_sink" "hub_audit_project" {
