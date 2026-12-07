@@ -27,7 +27,7 @@ locals {
   cloud   = module.settings.gitlab_project
   secrets = "projects/${module.settings.bootstrap.project}/secrets"
   # The tacplus-dev/looper commit whose ci/build.gitlab-ci.yml files/build.gitlab-ci.yml is (ci/build-ci.sh).
-  # The published 1358490 image includes #377; the upstream copy still pins an older image.
+  # The published 0103d6b image includes #396; the upstream copy still pins an older image.
   build_ci_commit = "ced7412a92b4b8a3d3e7565d52a5a34069009426"
 }
 
@@ -81,7 +81,7 @@ module "gitlab" {
   build = {
     project = "tacplus-dev/build"
     ci_file = {
-      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:256cae3e0ee9239f7dd73ddf77e40874f3301b5cd405d23ec0400f14e1a76d7c")
+      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:817a769ad2e7938b3a4eac36c2b695197c02d5d217c29ea34597c7677f632b86")
       commit_message = "ci/build.gitlab-ci.yml at tacplus-dev/looper@${local.build_ci_commit}, by tacplus-dev/cloud's gitlab stack"
     }
     trigger   = { description = "BUILD_TRIGGER_TOKEN of tacplus-dev/looper", rotate_by = "2027-02-05", variable_project = "88136765", variable_key = "BUILD_TRIGGER_TOKEN" }
