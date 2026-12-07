@@ -432,10 +432,10 @@ output "reserved_vms" {
 }
 
 # project (#157; tacplus-dev/roadmap decisions/project-looper-2026-12-02.md, Jody 2026-12-02): tac.plus's one machine,
-# the project looper and the hub, which replaced the looper VMs, the merger and both check machines. c4a-standard-16,
+# the project looper and the hub, which replaced the looper VMs, the merger and both check machines. c4a-standard-32,
 # on demand, a 30 GB boot disk and a 300 GB persistent data disk (data_gb, its cache and state), signing as
-# tacplus-merger ("Reuse for now"), right-sized from measured use afterwards (c4a-standard-32 once tacplus-ci's C4A
-# quota is 32: Jody's yes of 2026-12-02, the decision's addendum; #161). The cut-over is two changes, so that no apply
+# tacplus-merger ("Reuse for now"). Sized to 32 after the C4A quota grant (#161; Jody, 2026-12-06): one local
+# tacplus build took 938 s at load 30-50 on 16 CPUs, 2026-12-07. The cut-over was two changes, so that no apply
 # makes the project machine's disk and VM while the old machines' still count against the quotas (ci_cpus, ci_disks):
 # first looper_vms emptied and merger, check-tacplus and check-tacplus-dev removed (the kick, the merger's, went with
 # it), the project machine still without an image, so no VM and no data disk; then its image set (2026-12-05, on
@@ -445,24 +445,23 @@ output "reserved_vms" {
 output "project_vm" {
   description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
   value = {
-    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:3bcb8feb156ebdc1dabf984b2b9aee39acccf2d0d97113ca6a0d65ff4dbfaeef", key = "tacplus-merger" }
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:3bcb8feb156ebdc1dabf984b2b9aee39acccf2d0d97113ca6a0d65ff4dbfaeef", key = "tacplus-merger" }
   }
 }
 
 output "ci_cpus" {
   description = <<-EOT
     tacplus-ci's CPUs (#55): quota, its CPUS_ALL_REGIONS (the project's limit, 32, as Google set it); c4a_quota, the
-    region's C4A family limit (24, the audit's Quotas table); and t2a_quota, the region's T2A_CPUS (24, the audit's
+    region's C4A family limit (32, after the grant of #161); and t2a_quota, the region's T2A_CPUS (24, the audit's
     Quotas table, unused since the runner pools went, #113). A raise is a request to Google, then this line. The ci
     stack's test refuses VMs that need more CPUs than any of them at their peak: a VM over it fails QUOTA_EXCEEDED, as
     the build pool's second did on 2026-11-13. Until the cut-over (#157) the looper VMs (8 + 8 C4A CPUs),
     check-tacplus (8 more: 24 of 24 C4A), the org's check (4) and the merger (1) on T2A filled 29 of 32. Since it, the
-    project machine alone, with an image: 16 of 24 C4A, 16 of 32 in all, none on T2A. A c4a-standard-32 needs the C4A
-    limit raised to 32 first (Jody's yes, 2026-12-02; #161), and is then 32 of 32 in all.
+    project machine alone, with an image: 32 of 32 C4A, 32 of 32 in all, none on T2A.
   EOT
   value = {
     quota     = 32
-    c4a_quota = 24
+    c4a_quota = 32
     t2a_quota = 24
   }
 }

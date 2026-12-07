@@ -1351,7 +1351,7 @@ resizing the project machine. The recorded `ci_cpus.c4a_quota` is the granted li
 
 #157; `decisions/project-looper-2026-12-02.md` (tacplus-dev/roadmap, Jody 2026-12-02). `project`, a reserved machine of
 role `project`: tac.plus's one machine, which replaces the looper VMs, the merger and both check machines. A
-c4a-standard-16, on demand, always on (its group at 1 while it has an image), outbound only and with no SSH as every
+c4a-standard-32, on demand, always on (its group at 1 while it has an image), outbound only and with no SSH as every
 machine here, on the same OS and cloud-init. It runs `looper-vm project --org tacplus-dev` (tacplus-dev/looper#373: the
 org's one long-lived parent and its only committer, straight to main) with the container socket, and, as the unit
 `looper-hub.service`, `looper-vm hub` beside it: the hub, a Claude Code session with Remote Control, whose sign-in is
@@ -1372,13 +1372,12 @@ the release. Its container is given the merger's settings (`LOOPER_MERGER_*`, `L
 merger` signs as it.
 
 The cut-over (Jody's go, 2026-12-02) is two changes of `modules/settings`, each applied by itself, because tacplus-ci's
-quotas hold the project machine's 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400)
+quotas held the project machine's original 16 C4A CPUs and 330 GB of Hyperdisk Balanced only once the looper VMs (16 and 400)
 and `check-tacplus` (8 and 100) are gone, and an apply that removed them and made the data disk at once could fail
 QUOTA_EXCEEDED. First, `looper_vms` emptied and `merger`, `check-tacplus` and `check-tacplus-dev` removed (the kick is
 the merger's, and went with it), the project machine (its own output, `project_vm`, which the ci stack adds to
 `reserved_vms`) still without an image, so no VM and no data disk. Then its image set: `apply:ci` makes `project-data`
-and the VM. The settings' test checks that the project machine alone fits the quotas. It is sized c4a-standard-32 once
-the C4A quota is 32 (#161).
+and the VM. The settings' test checks that the project machine alone fits the quotas. After the C4A quota grant (#161), it is c4a-standard-32: one local tacplus build took 938 s at load 30-50 on 16 CPUs (2026-12-07).
 
 ## Certificates
 

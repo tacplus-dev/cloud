@@ -430,9 +430,10 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
   `common_repository`), a COS VM's pull through `docker-credential-gcr`, a token of `package-reader` or of a pod
   reading the Go and Maven caches. #134's done-when (both gateways' bytes down tenfold, NAT under $5 a day) is
   measured after those land.
-- **The project machine, dormant until the cut-over (#157; decisions/project-looper-2026-12-02.md, Jody 2026-12-02):**
-  a reserved machine of role `project` (`modules/settings`' `project_vm`: c4a-standard-16, on demand, 30 GB boot disk and
-  a 300 GB persistent data disk `project-data`, signing as `tacplus-merger`), which replaces the looper VMs, the merger
+- **The project machine (#157; decisions/project-looper-2026-12-02.md, Jody 2026-12-02):**
+  a reserved machine of role `project` (`modules/settings`' `project_vm`: c4a-standard-32, on demand, 30 GB boot disk and
+  a 300 GB persistent data disk `project-data`, signing as `tacplus-merger`), sized after the C4A quota grant (#161):
+  one local tacplus build took 938 s at load 30-50 on 16 CPUs (2026-12-07). It replaces the looper VMs, the merger
   and both check machines. It runs `looper-vm project --org tacplus-dev` with the socket (tacplus-dev/looper#373) and
   the hub beside it (`looper-hub.service`, `looper-vm hub`, tacplus-dev/looper#376), its cache the data disk, mounted
   by `files/looper-vm.sh` (formatted only when it holds no filesystem; no disk or no mount, nothing starts). Its
@@ -440,9 +441,8 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
   key's one-machine rule is relaxed for the project role alone, deliberately. `ci/policy.sh` checks the unknown image
   of the boot disk alone now. **The cut-over's first change is in** (the hub, on Jody's go, 2026-12-02): `looper_vms`
   emptied, `merger` and both checks removed, so `apply:ci` deletes the looper VMs' groups, the check machines' and the
-  merger's, their accounts and grants. **Its image is still empty**: no VM and no data disk yet. **Left:** the second
-  change, the project machine's image set, after which `apply:ci` makes the disk and the VM; and the looper image's `looper-vm project` (looper#373) and
-  `looper-vm hub` (looper#376), without which the VM's units fail and restart. Docker's data root is the data disk's
+  merger's, their accounts and grants. The second change set its image, making the disk and VM; the image runs
+  `looper-vm project` (looper#373) and `looper-vm hub` (looper#376). Docker's data root is the data disk's
   `docker` (2026-12-06: the boot disk was full of build images): the disk at `/mnt/disks/looper-data`, `cache` bind-mounted
   at the cache, the old layout moved into it once, Docker switched each boot through `/etc/default/docker` (branch
   `project/docker-data-root`; not yet seen on COS). Not seen live: the data disk's
