@@ -74,7 +74,7 @@ workflow:
     - if: $CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(push|web|api|schedule)$/
 
 default:
-  image: ghcr.io/tacplus-dev/tacplus/build:20261202-7b5a97d@sha256:94122edc10408bb0805862dad60b83c5a0be4255c35389d42c23618a37090118
+  image: us-central1-docker.pkg.dev/tacplus-dev/ghcr/tacplus-dev/tacplus/build@sha256:94122edc10408bb0805862dad60b83c5a0be4255c35389d42c23618a37090118
   tags: [cloud]
   interruptible: false
   before_script:
