@@ -1344,6 +1344,11 @@ the check's gate (`LOOPER_VM_MR=0` removed 2026-11-29, #128).
 
 ### The project machine
 
+The ci stack requests 32 C4A CPUs in us-central1 through a Cloud Quotas preference (#161), using
+`GCP_QUOTA_CONTACT`. The hub audit's Quotas table reports the granted limit; wait for 32 there before
+resizing the project machine. The recorded `ci_cpus.c4a_quota` is the granted limit, not the request.
+
+
 #157; `decisions/project-looper-2026-12-02.md` (tacplus-dev/roadmap, Jody 2026-12-02). `project`, a reserved machine of
 role `project`: tac.plus's one machine, which replaces the looper VMs, the merger and both check machines. A
 c4a-standard-16, on demand, always on (its group at 1 while it has an image), outbound only and with no SSH as every

@@ -273,3 +273,13 @@ variable "package_caches" {
     error_message = "The Go and Maven caches' repositories are not two repositories' IDs, their days not a whole number of 1 or more, or a namespace not a namespace's name."
   }
 }
+
+variable "quota_contact" {
+  description = "Who Google asks about an increase of the pools' quotas (#88): an email of the host's directory with quota update permission on the project. Null: none, and ci/policy.sh refuses the plan, as Google refuses an increase without one."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.quota_contact == null || can(regex("^[^@:\\s]+@[^@\\s]+$", var.quota_contact))
+    error_message = "The quota contact is an email."
+  }
+}

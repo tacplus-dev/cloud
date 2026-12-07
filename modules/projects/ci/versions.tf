@@ -6,8 +6,9 @@ terraform {
   required_version = ">= 1.13.2"
   required_providers {
     google = {
-      source  = "hashicorp/google"
-      version = ">= 8.9.0, < 9.0.0"
+      source                = "hashicorp/google"
+      version               = ">= 8.9.0, < 9.0.0"
+      configuration_aliases = [google.quotas]
     }
   }
 }

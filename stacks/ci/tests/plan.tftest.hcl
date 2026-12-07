@@ -28,6 +28,10 @@ mock_provider "google" {
   }
 }
 
+mock_provider "google" {
+  alias = "quotas"
+}
+
 # The parent folder, as the pipeline gives it (GCP_PARENT_FOLDER).
 variables {
   parent_folder = "111111111111"
@@ -236,6 +240,7 @@ run "ci" {
     source = "../../modules/projects/ci"
   }
   variables {
+    quota_contact   = "jody@example.com"
     project_id      = "tacplus-ci"
     name            = "tacplus ci"
     folder          = "folders/222"
@@ -269,6 +274,14 @@ run "ci" {
   }
 
   # NAT gives each VM ports as its jobs need them: a VM's jobs open many connections at once (2026-11-11).
+  assert {
+    condition     = google_cloud_quotas_quota_preference.project_c4a_cpus.parent == "projects/tacplus-ci" && google_cloud_quotas_quota_preference.project_c4a_cpus.service == "compute.googleapis.com" && google_cloud_quotas_quota_preference.project_c4a_cpus.quota_id == "CPUS-PER-VM-FAMILY-per-project-region" && google_cloud_quotas_quota_preference.project_c4a_cpus.dimensions == tomap({ region = "us-central1", vm_family = "C4A" }) && google_cloud_quotas_quota_preference.project_c4a_cpus.quota_config[0].preferred_value == "32" && google_cloud_quotas_quota_preference.project_c4a_cpus.contact_email == "jody@example.com" && google_cloud_quotas_quota_preference.project_c4a_cpus.justification == "one always-on c4a-standard-32 project machine replaces two c4a-standard-8 VMs and three smaller ones"
+    error_message = "The project machine's C4A quota request is wrong."
+  }
+  assert {
+    condition     = contains(keys(google_project_service.service), "cloudquotas.googleapis.com") && contains(terraform_data.iam_ready.input.permissions, "cloudquotas.quotas.update") && contains(terraform_data.iam_ready.input.permissions, "serviceusage.services.use")
+    error_message = "The quota request's API or IAM readiness gate is missing."
+  }
   assert {
     condition     = google_compute_router_nat.runners.enable_dynamic_port_allocation && google_compute_router_nat.runners.min_ports_per_vm >= 1024 && google_compute_router_nat.runners.max_ports_per_vm >= 16384
     error_message = "The runners' NAT does not allocate ports dynamically, from at least 1024 up to 16384 a VM."

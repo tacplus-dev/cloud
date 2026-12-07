@@ -22,6 +22,12 @@ variable "admiral_secret_adders" {
   default     = []
 }
 
+variable "quota_contact" {
+  description = "Who Google asks about a quota increase (#161): the protected GitLab variable GCP_QUOTA_CONTACT."
+  type        = string
+  default     = null
+}
+
 module "settings" {
   source        = "../../modules/settings"
   parent_folder = var.parent_folder
@@ -29,6 +35,13 @@ module "settings" {
 
 provider "google" {
   region = module.settings.region
+}
+
+provider "google" {
+  alias                 = "quotas"
+  region                = module.settings.region
+  user_project_override = true
+  billing_project       = module.settings.projects.ci.project
 }
 
 data "google_active_folder" "ci" {
@@ -48,6 +61,8 @@ data "google_project" "dev" {
 
 module "ci" {
   source          = "../../modules/projects/ci"
+  providers       = { google = google, google.quotas = google.quotas }
+  quota_contact   = var.quota_contact
   project_id      = module.settings.projects.ci.project
   name            = module.settings.projects.ci.name
   folder          = data.google_active_folder.ci.name

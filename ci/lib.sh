@@ -23,8 +23,8 @@ ci_here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # from the protected variable GCP_GOOGLE_SIGNIN_ADDERS, alike: who adds the Google sign-in clients' secrets, in the
 # Console (README, The Google sign-in client); and the ci stack its admiral_secret_adders (#84), from the protected
 # variable GCP_ADMIRAL_SECRET_ADDERS, alike: who adds the Admiral's secret's versions (README, The Admiral's credentials);
-# and the dev stack its quota_contact (#88), from the protected variable GCP_QUOTA_CONTACT, an email of the host's
-# directory: who Google asks about an increase of the node pools' quotas; unset, none (README, The network rules, The node pools' quotas).
+# and the dev and ci stacks their quota_contact (#88, #161), from the protected variable GCP_QUOTA_CONTACT, an email of the host's
+# directory: who Google asks about an increase of the node pools' or project machine's quota; unset, none (README, The network rules, The node pools' quotas).
 ci_gcp() {
   : "${GCP_ID_TOKEN:?the job has no id_tokens GCP_ID_TOKEN}"
   : "${GCP_WIF_PROVIDER:?the GitLab project variable GCP_WIF_PROVIDER is not set (README, Before the first pipeline)}"

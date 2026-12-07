@@ -20,7 +20,7 @@ resource "google_project_service" "service" {
   for_each = toset([
     "artifactregistry.googleapis.com",
     "cloudkms.googleapis.com",
-    "cloudquotas.googleapis.com", # hub-audit's reads of the quotas (#88), its calls' quota project
+    "cloudquotas.googleapis.com",
     "compute.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
@@ -54,6 +54,7 @@ locals {
   iam_ready_permissions = [
     "artifactregistry.repositories.create",
     "cloudkms.keyRings.create",
+    "cloudquotas.quotas.update",
     "compute.networks.create",
     "iam.roles.create",
     "iam.serviceAccounts.create",
@@ -61,6 +62,7 @@ locals {
     "resourcemanager.projects.setIamPolicy",
     "run.services.create",
     "secretmanager.secrets.create",
+    "serviceusage.services.use",
     "storage.buckets.create",
   ]
 }
@@ -123,4 +125,20 @@ removed {
   lifecycle {
     destroy = true
   }
+}
+
+# Request the project machine's 32 C4A CPUs (#161), billed to this project as in the dev stack (#90).
+resource "google_cloud_quotas_quota_preference" "project_c4a_cpus" {
+  provider      = google.quotas
+  parent        = "projects/${google_project.ci.project_id}"
+  name          = "ci-project-c4a-cpus-${var.region}"
+  service       = "compute.googleapis.com"
+  quota_id      = "CPUS-PER-VM-FAMILY-per-project-region"
+  dimensions    = { region = var.region, vm_family = "C4A" }
+  contact_email = var.quota_contact
+  justification = "one always-on c4a-standard-32 project machine replaces two c4a-standard-8 VMs and three smaller ones"
+  quota_config {
+    preferred_value = "32"
+  }
+  depends_on = [terraform_data.iam_ready]
 }

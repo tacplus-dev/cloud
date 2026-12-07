@@ -46,11 +46,16 @@ provider "google" {
   cloud_billing_custom_endpoint       = "$api/billing/v1/"
   compute_custom_endpoint             = "$api/compute/v1/"
 }
+provider "google" {
+  alias = "quotas"
+  access_token = "stub"
+  cloud_quotas_custom_endpoint = "$api/quotas/v1/"
+}
 EOF
 # Nothing but the stub: a call to Google itself fails.
 plan() {
   (cd "$stack" && rm -f p.tfplan && cp "$here/tests/fixtures/ci/manager.tfstate" terraform.tfstate &&
-    HTTPS_PROXY=http://127.0.0.1:1 tofu plan -input=false -no-color -var parent_folder=111111111111 -out=p.tfplan > "$work/plan.txt" 2>&1)
+    HTTPS_PROXY=http://127.0.0.1:1 tofu plan -input=false -no-color -var parent_folder=111111111111 -var quota_contact=jody@example.com -out=p.tfplan > "$work/plan.txt" 2>&1)
 }
 (cd "$stack" && tofu init -input=false -lockfile=readonly -no-color > "$work/init.txt" 2>&1) ||
   { echo "FAIL init: $(cat "$work/init.txt")"; exit 1; }
