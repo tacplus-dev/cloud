@@ -81,7 +81,7 @@ module "gitlab" {
   build = {
     project = "tacplus-dev/build"
     ci_file = {
-      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:817a769ad2e7938b3a4eac36c2b695197c02d5d217c29ea34597c7677f632b86")
+      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:6c43ea79fa7b0428379b24173663530ac855621705b67f099f951ca8c6aefa3e")
       commit_message = "ci/build.gitlab-ci.yml at tacplus-dev/looper@${local.build_ci_commit}, by tacplus-dev/cloud's gitlab stack"
     }
     trigger   = { description = "BUILD_TRIGGER_TOKEN of tacplus-dev/looper", rotate_by = "2027-02-05", variable_project = "88136765", variable_key = "BUILD_TRIGGER_TOKEN" }
