@@ -50,10 +50,11 @@ commit() { git -C "$1" -c user.name=t -c user.email=t@t add -A && git -C "$1" -c
 # scan REPO [VAR=VALUE...]: ci/security.sh in REPO with those variables (a STUB_TRIVY_JSON is the CI image's, unless
 # STUB_TRIVY_IMAGE names another); its exit code, its output in REPO/log.
 image=$(yq -r .default.image "$here/ci/gitlab-project.gitlab-ci.yml")
+upstream=${image/us-central1-docker.pkg.dev\/tacplus-dev\/ghcr\/tacplus-dev\/tacplus\/build/ghcr.io\/tacplus-dev\/tacplus\/build}
 crates=$(sed -n '/^output "crates_cache"/,/^}/s/^ *image *= *"\(.*\)"$/\1/p' "$here/modules/settings/main.tf")
 scan() {
   local r=$1; shift
-  env STUB_TRIVY_IMAGE="$image" "$@" "$r/ci/security.sh" > "$r/log" 2>&1
+  env STUB_TRIVY_IMAGE="$upstream" "$@" "$r/ci/security.sh" > "$r/log" 2>&1
 }
 verdict() { jq -r .verdict "$1/security/report.json" 2>/dev/null; }
 exceptions() { # REPO ID EXPIRES [EXTRA-LINE]: security-exceptions.yaml with that one entry, committed
@@ -76,9 +77,14 @@ else
   fail "a clean tree fails: $(tail -5 "$r/log")"
 fi
 [ "$(jq -r .commit "$r/security/report.json" 2>/dev/null)" = "$(git -C "$r" rev-parse HEAD)" ] || fail "the report does not name the commit"
-grep -qx "trivy $image" "$r/stub.log" 2>/dev/null && ok "trivy scans the CI image, by its digest" || fail "trivy scanned: $(cat "$r/stub.log" 2>/dev/null)"
+grep -qx "trivy $upstream" "$r/stub.log" 2>/dev/null && ok "trivy scans the CI image, by its digest" || fail "trivy scanned: $(cat "$r/stub.log" 2>/dev/null)"
 [[ $crates =~ @sha256:[0-9a-f]{64}$ ]] && grep -qx "trivy $crates" "$r/stub.log" 2>/dev/null &&
   ok "trivy scans the crates.io proxy's image (modules/settings crates_cache), by its digest" || fail "trivy scanned: $(cat "$r/stub.log" 2>/dev/null), not [$crates]"
+r=$(repo)
+unknown="us-central1-docker.pkg.dev/tacplus-dev/ghcr/other/build@sha256:$(printf '%064d' 0)"
+sed -i "s|$image|$unknown|" "$r/ci/gitlab-project.gitlab-ci.yml" && commit "$r" unknown
+scan "$r" STUB_LOG="$r/stub.log" && grep -qx "trivy $unknown" "$r/stub.log" &&
+  ok "an unknown cached image is scanned unchanged" || fail "unknown image: $(tail -5 "$r/log")"
 for b in tofu tflint tflint-ruleset-google yq gitleaks osv-scanner trivy govulncheck terraform-provider-gitlab_v1 \
          terraform-provider-google_v8 terraform-provider-kubernetes_v3 terraform-provider-anthropic_v1; do
   grep -q "/$b\$" "$r/log" || fail "govulncheck did not scan $b"

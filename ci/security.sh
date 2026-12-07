@@ -125,6 +125,11 @@ fi
 # on every runner and every retry, so the layers come over HTTP/1.1 instead. The scan itself is unchanged.
 trivy_image() {
   local name=$1 label=$2 img=$3
+  # The dev registry caches this public GHCR image; scan the same digest at its public source.
+  case $img in
+    us-central1-docker.pkg.dev/tacplus-dev/ghcr/tacplus-dev/tacplus/build@sha256:*)
+      img="ghcr.io/tacplus-dev/tacplus/build@${img##*@}" ;;
+  esac
   if [[ ! $img =~ @sha256:[0-9a-f]{64}$ ]]; then
     problem "trivy: $label is not pinned by digest: [$img]"
   elif GODEBUG=http2client=0 trivy image -q --scanners vuln --timeout 30m --format json -o "$out/raw/$name.json" "$img" 2>"$out/raw/$name.log"; then
