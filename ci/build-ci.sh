@@ -87,7 +87,7 @@ commit=$(sed -n 's/^ *build_ci_commit *= *"\([0-9a-f]*\)"$/\1/p' "$stack")
 
 # Match the stack's image override: revision 0103d6b includes looper#396.
 if [[ ${1:-} == lint || ${1:-} == guard ]]; then
-  sed 's/sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe/sha256:6c43ea79fa7b0428379b24173663530ac855621705b67f099f951ca8c6aefa3e/g' "$copy" > "$tmp/rendered"
+  sed 's/sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe/sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7/g' "$copy" > "$tmp/rendered"
 fi
 
 case ${1:-} in

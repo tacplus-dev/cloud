@@ -25,7 +25,7 @@ commit=$(sed -n 's/^ *build_ci_commit *= *"\([0-9a-f]*\)"$/\1/p' "$here/stacks/g
 reset() { rm -rf "$STUB_CURL"; mkdir -p "$STUB_CURL"; }
 
 [[ $commit =~ ^[0-9a-f]{40}$ ]] && ok "the stack names tacplus-dev/looper's commit in full ($commit)" || fail "build_ci_commit: [$commit]"
-grep -qxF '      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:6c43ea79fa7b0428379b24173663530ac855621705b67f099f951ca8c6aefa3e")' "$here/stacks/gitlab/main.tf" &&
+grep -qxF '      content        = replace(file("${path.module}/files/build.gitlab-ci.yml"), "sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe", "sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7")' "$here/stacks/gitlab/main.tf" &&
   ok "the stack renders files/build.gitlab-ci.yml with its image override" || fail "stacks/gitlab/main.tf does not copy files/build.gitlab-ci.yml"
 # A job that needs host Docker runs on BUILD_DOCKER_TAGS (tacplus-dev/looper#172): build-docker, which only the build
 # pool's runner carries (#70), never the in-cluster build runner's arm64 and build (no Docker socket) (#72).
@@ -62,9 +62,9 @@ reset
 ! "$here/ci/build-ci.sh" check > "$work/out" 2>&1 && grep -q 'HTTP 404' "$work/out" &&
   ok "check: a file GitHub does not give is refused" || fail "check, 404: $(cat "$work/out")"
 
-sed 's/sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe/sha256:6c43ea79fa7b0428379b24173663530ac855621705b67f099f951ca8c6aefa3e/g' "$file" > "$work/rendered"
-grep -qF 'sha256:6c43ea79fa7b0428379b24173663530ac855621705b67f099f951ca8c6aefa3e' "$work/rendered" &&
-  grep -qF 'sha256:6c43ea79fa7b0428379b24173663530ac855621705b67f099f951ca8c6aefa3e' "$here/stacks/gitlab/main.tf" &&
+sed 's/sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe/sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7/g' "$file" > "$work/rendered"
+grep -qF 'sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7' "$work/rendered" &&
+  grep -qF 'sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7' "$here/stacks/gitlab/main.tf" &&
   ok "the stack uses the looper image with the security scan memory fix" || fail "the release image override is missing"
 reset
 echo '{"valid": true, "errors": [], "warnings": []}' > "$STUB_CURL/answer"
