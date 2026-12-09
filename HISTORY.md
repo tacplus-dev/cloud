@@ -123,3 +123,5 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-12-06: Added a dedicated project-machine log sink and view for hub-audit, and its status and container logs to the audit report.
 
 - 2026-12-07 #161: Size the project machine to c4a-standard-32 after the C4A quota grant; one local tacplus build took 938 s at load 30-50 on 16 CPUs.
+
+- 2026-12-09: The project machine's looper-env sets LOOPER_PROJECT_MODEL=claude-opus-5-5: the project looper's sessions run on Opus, not looper-vm's high default (Jody, tacplus-dev/tacplus#1169).

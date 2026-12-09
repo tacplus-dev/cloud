@@ -64,6 +64,9 @@ locals {
     v.role == "check" && v.key == "tacplus-manager" ? { LOOPER_MANAGER_APP_ID = v.app_id, LOOPER_MANAGER_INSTALLATION_ID = v.installation_id } : {},
     v.role == "check" && v.key != "tacplus-manager" ? { LOOPER_CHECK_APP_ID = v.app_id, LOOPER_CHECK_INSTALLATION_ID = v.installation_id } : {},
     contains(["merger", "project"], v.role) ? { LOOPER_ORG = v.org, LOOPER_MERGER_KEY = v.key, LOOPER_MERGER_APP_ID = v.app_id, LOOPER_MERGER_INSTALLATION_ID = v.installation_id, LOOPER_CHECK_LOGIN = v.role == "merger" ? local.reserved_vm_check_login : "" } : {},
+    # The project looper's own sessions run on claude-opus-5-5 (LOOPER_PROJECT_MODEL, looper-vm project), not
+    # looper-vm's default for them, the high model: Jody, 2026-12-09 (tacplus-dev/tacplus#1169), its budget.
+    v.role == "project" ? { LOOPER_PROJECT_MODEL = "claude-opus-5-5" } : {},
   ) : "${n}=${x}" if x != ""]) }
 }
 

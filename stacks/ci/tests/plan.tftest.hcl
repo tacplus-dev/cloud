@@ -1383,8 +1383,8 @@ run "project_vm" {
     error_message = "The project machine is not a standard c4a-standard-32, outbound only, with no SSH."
   }
   assert {
-    condition     = [for m in ["looper-role", "looper-repo", "looper-org", "looper-except", "looper-checks", "looper-env"] : google_compute_instance_template.reserved_vm["project"].metadata[m]] == ["project", "", "tacplus-dev", "", "", "LOOPER_KMS_KEYRING=projects/tacplus-ci/locations/us-central1/keyRings/looper\nLOOPER_MERGER_APP_ID=5971187\nLOOPER_MERGER_INSTALLATION_ID=186956809\nLOOPER_MERGER_KEY=tacplus-merger\nLOOPER_ORG=tacplus-dev"] && google_compute_instance_template.reserved_vm["project"].metadata["user-data"] == google_compute_instance_template.reserved_vm["merger"].metadata["user-data"]
-    error_message = "The project machine does not run looper-vm project for tacplus-dev as the merger's app, on the one cloud-init."
+    condition     = [for m in ["looper-role", "looper-repo", "looper-org", "looper-except", "looper-checks", "looper-env"] : google_compute_instance_template.reserved_vm["project"].metadata[m]] == ["project", "", "tacplus-dev", "", "", "LOOPER_KMS_KEYRING=projects/tacplus-ci/locations/us-central1/keyRings/looper\nLOOPER_MERGER_APP_ID=5971187\nLOOPER_MERGER_INSTALLATION_ID=186956809\nLOOPER_MERGER_KEY=tacplus-merger\nLOOPER_ORG=tacplus-dev\nLOOPER_PROJECT_MODEL=claude-opus-5-5"] && google_compute_instance_template.reserved_vm["project"].metadata["user-data"] == google_compute_instance_template.reserved_vm["merger"].metadata["user-data"]
+    error_message = "The project machine does not run looper-vm project for tacplus-dev as the merger's app, its sessions on claude-opus-5-5, on the one cloud-init."
   }
   assert {
     condition     = google_compute_instance_group_manager.reserved_vm["project"].target_size == 1 && google_compute_instance_group_manager.reserved_vm["project"].update_policy[0].minimal_action == "REPLACE" && google_compute_instance_group_manager.reserved_vm["project"].update_policy[0].max_surge_fixed == 0 && length(google_compute_instance_group_manager.reserved_vm_check) == 0
