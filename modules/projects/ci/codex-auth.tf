@@ -96,3 +96,34 @@ resource "google_secret_manager_secret_iam_binding" "project_gitlab_token_adder"
   role      = "roles/secretmanager.secretVersionAdder"
   members   = ["serviceAccount:cloud-admin-pipeline@tacplus-bootstrap.iam.gserviceaccount.com"]
 }
+
+# The supervisor's off-box heartbeat (#167), supplied by the protected, masked LOOPER_HEARTBEAT_URL.
+resource "google_secret_manager_secret" "looper_heartbeat_url" {
+  project   = google_project.ci.project_id
+  secret_id = "looper-heartbeat-url"
+  labels    = { managed-by = "tacplus-dev-cloud" }
+  replication {
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+  depends_on = [terraform_data.iam_ready]
+}
+
+resource "google_secret_manager_secret_iam_binding" "looper_heartbeat_url_reader" {
+  for_each   = length(local.reserved_vm_project) > 0 ? toset(["roles/secretmanager.secretAccessor", "roles/secretmanager.viewer"]) : toset([])
+  project    = google_project.ci.project_id
+  secret_id  = google_secret_manager_secret.looper_heartbeat_url.secret_id
+  role       = each.key
+  members    = [for k in sort(keys(local.reserved_vm_project)) : local.reserved_vm_member[k]]
+  depends_on = [google_service_account.reserved_vm]
+}
+
+resource "google_secret_manager_secret_iam_binding" "looper_heartbeat_url_adder" {
+  project   = google_project.ci.project_id
+  secret_id = google_secret_manager_secret.looper_heartbeat_url.secret_id
+  role      = "roles/secretmanager.secretVersionAdder"
+  members   = ["serviceAccount:cloud-admin-pipeline@tacplus-bootstrap.iam.gserviceaccount.com"]
+}

@@ -248,7 +248,7 @@ codex-auth:
     - if: $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
   script:
     - |
-      cd src && if [ -z "${CODEX_AUTH_JSON_B64:-}${HUB_SIGN_IN_CODE:-}${PROJECT_GITLAB_TOKEN:-}" ]; then ci/codex-auth.sh; else source ci/lib.sh && : "${GCP_ID_TOKEN:?}" "${GCP_WIF_PROVIDER:?}" "${GCP_DEPLOY_SA:?}" && ci_federate gcp "$GCP_DEPLOY_SA" && ci/codex-auth.sh; fi
+      cd src && if [ -z "${CODEX_AUTH_JSON_B64:-}${HUB_SIGN_IN_CODE:-}${PROJECT_GITLAB_TOKEN:-}${LOOPER_HEARTBEAT_URL:-}" ]; then ci/codex-auth.sh; else source ci/lib.sh && : "${GCP_ID_TOKEN:?}" "${GCP_WIF_PROVIDER:?}" "${GCP_DEPLOY_SA:?}" && ci_federate gcp "$GCP_DEPLOY_SA" && ci/codex-auth.sh; fi
 
 plan:dev:
   extends: .plan

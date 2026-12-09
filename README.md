@@ -1290,6 +1290,13 @@ The project machine also reads `codex-auth` in `tacplus-ci`: its latest version 
 adds a version only when it changes. To replace it, set the variable again and run the protected main pipeline.
 The value never enters OpenTofu state.
 
+Set the Healthchecks.io ping URL in this repository's protected, masked GitLab variable
+`LOOPER_HEARTBEAT_URL`. After the CI stack creates `looper-heartbeat-url` in `tacplus-ci`, the protected main
+pipeline writes the first version and updates it only on change. The project machine reads the latest version
+when it starts the looper container. With no version, it logs once and starts with the variable unset.
+The supervisor pings after each complete 15-minute check. Configure the check with a 15-minute period,
+30-minute grace and email alerts (tacplus-dev/looper#400).
+
 To sign the project machine's hub in, open the sign-in URL in the hub's log and obtain the one-time
 `code#state`. Set it as the protected, masked GitLab variable `HUB_SIGN_IN_CODE`, then run the protected main
 pipeline. Its first-stage writer adds the code to `hub-sign-in` in `tacplus-ci` only if it changed; the hub polls

@@ -23,7 +23,8 @@
 # project's looper-go-proxy and looper-maven-mirror (#134), the Go and Maven caches' URLs, and looper-package-reader, the
 # account whose tokens read them, which the container is told (LOOPER_GOPROXY, LOOPER_MAVEN_MIRROR, LOOPER_PACKAGE_READER)
 # for its builds' modules and artifacts: the project's too, so that adding them replaced no VM. No secret
-# is in the metadata or here: the container fetches its own credentials as the VM's service account.
+# is in the metadata or here: the project machine reads its heartbeat URL at startup and the container fetches its own credentials
+# as the VM's service account.
 #
 #   looper-vm.sh run    ExecStart: the cache directory, made usable or made again, never waited on (point 3; on the
 #                       project machine, the data disk mounted and Docker's data root moved onto it first); the
@@ -360,6 +361,17 @@ run() {
   if [ "$role" = merger ] && [ -n "$(metadata looper-checks)" ]; then
     orchestrate &
     kicker=$!
+  fi
+  if [ "$role" = project ] && [ "$what" != hub ]; then
+    local LOOPER_HEARTBEAT_URL
+    if LOOPER_HEARTBEAT_URL=$(curl -sf --max-time 10 --retry 3 -H "Authorization: Bearer $(vm_token)" \
+        'https://secretmanager.googleapis.com/v1/projects/tacplus-ci/secrets/looper-heartbeat-url/versions/latest:access?fields=payload/data' |
+        sed -n 's/.*"data"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | base64 -d) && [ -n "$LOOPER_HEARTBEAT_URL" ]; then
+      export LOOPER_HEARTBEAT_URL
+      env+=(-e LOOPER_HEARTBEAT_URL)
+    else
+      log "looper-heartbeat-url unavailable: starting with LOOPER_HEARTBEAT_URL unset"
+    fi
   fi
   log "starting $image for ${work[*]}"
   # A report's --land opens a merge request (looper#250), which the merger merges on the rolling check's gate: both
