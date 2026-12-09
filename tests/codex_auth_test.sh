@@ -10,13 +10,6 @@ cat > "$t/gcloud" <<'STUB'
 set -euo pipefail
 printf '%s\n' "$*" >> "$CALLS"
 case "$1 $2 $3" in
-  'secrets list --project=tacplus-ci')
-    [ "${FAIL_SECRETS:-}" != 1 ] || exit 1
-    pattern=${4#--filter=name.basename()~}
-    for secret in codex-auth hub-sign-in project-gitlab-token looper-heartbeat-url looper-heartbeat-url-old; do
-      if [ "$secret" != "${MISSING:-}" ] && [[ $secret =~ $pattern ]]; then echo "$secret"; fi
-    done
-    ;;
   'secrets versions list') [ "$4" != "${MISSING:-}" ] || exit 1; [ "${FAIL_LIST:-}" != 1 ] || exit 1; [ ! -f "$OLD" ] || echo version ;;
   'secrets versions access') [ "${FAIL_ACCESS:-}" != 1 ] || exit 1; cat "$OLD" ;;
   'secrets versions add') cat > "$ADDED" ;;

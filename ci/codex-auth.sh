@@ -4,20 +4,11 @@
 # Copy the protected GitLab variable to Secret Manager only when its value changes.
 set -euo pipefail
 project=tacplus-ci
-only_secret=${1:-}
 write_secret() {
-  local secret=$1 value=$2 existing versions new_hash old_hash
+  local secret=$1 value=$2 versions new_hash old_hash
   if [ -z "$value" ]; then
     echo "$secret: variable is unset; skipping"
     return
-  fi
-  # Lint can run before apply:ci creates the secret. A failed lookup is still an error.
-  if [ -z "$only_secret" ]; then
-    existing=$(gcloud secrets list --project="$project" --filter="name.basename()~^${secret}$" --format='value(name)')
-    if [ -z "$existing" ]; then
-      echo "$secret: secret does not exist; skipping"
-      return
-    fi
   fi
   # A failed list or access is an error, not evidence that a version is absent.
   versions=$(gcloud secrets versions list "$secret" --project="$project" --limit=1 --format='value(name)')
@@ -32,12 +23,7 @@ write_secret() {
   printf '%s' "$value" | gcloud secrets versions add "$secret" --project="$project" --data-file=- >/dev/null
   echo "$secret: added a version"
 }
-if [ -z "$only_secret" ]; then
-  write_secret codex-auth "${CODEX_AUTH_JSON_B64:-}"
-  write_secret hub-sign-in "${HUB_SIGN_IN_CODE:-}"
-  write_secret project-gitlab-token "${PROJECT_GITLAB_TOKEN:-}"
-elif [ "$only_secret" != looper-heartbeat-url ]; then
-  echo 'usage: codex-auth.sh [looper-heartbeat-url]' >&2
-  exit 2
-fi
+write_secret codex-auth "${CODEX_AUTH_JSON_B64:-}"
+write_secret hub-sign-in "${HUB_SIGN_IN_CODE:-}"
+write_secret project-gitlab-token "${PROJECT_GITLAB_TOKEN:-}"
 write_secret looper-heartbeat-url "${LOOPER_HEARTBEAT_URL:-}"

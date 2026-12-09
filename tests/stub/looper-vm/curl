@@ -41,7 +41,7 @@ case $url in
            status=200; printf '{"payload":{"data":"%s"}}' "$(base64 < "$STUB_LOOPER_VM/heartbeat")"
          else status=404; fi ;;
     esac
-    printf '%b' "${format//\%\{http_code\}/$status}"
+    [ "$format" != '%{http_code}' ] || printf '%s' "$status"
     [ "$status" = 200 ] || exit 22 ;;
   https://compute.googleapis.com/compute/v1/projects/*/instanceGroupManagers/*/*)
     [ "$auth" = vm-token ] && [ "$method" = POST ] && [ ! -f "$STUB_LOOPER_VM/resize-fails" ] || exit 22
