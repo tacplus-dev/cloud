@@ -23,7 +23,10 @@ write_secret() {
   printf '%s' "$value" | gcloud secrets versions add "$secret" --project="$project" --data-file=- >/dev/null
   echo "$secret: added a version"
 }
+if [ "${1:-}" = looper-heartbeat-url ]; then
+  write_secret looper-heartbeat-url "${LOOPER_HEARTBEAT_URL:-}"
+  exit
+fi
 write_secret codex-auth "${CODEX_AUTH_JSON_B64:-}"
 write_secret hub-sign-in "${HUB_SIGN_IN_CODE:-}"
 write_secret project-gitlab-token "${PROJECT_GITLAB_TOKEN:-}"
-write_secret looper-heartbeat-url "${LOOPER_HEARTBEAT_URL:-}"

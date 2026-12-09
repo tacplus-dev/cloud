@@ -40,7 +40,7 @@ yq '. as $r | with(.[] | select(tag == "!!map" and has("extends")); . = ($r[.ext
 q() { yq -r "$1" "$ci"; }
 
 mapfile -t jobs < <(q 'keys | .[] | select(test("^(stages|variables|workflow|default)$|^\\.") | not)')
-want="tools,fmt,validate,tflint,shellcheck,policy,test,security,plan:folder,apply:folder,plan:ci,apply:ci,codex-auth,plan:dev,apply:dev,plan:gitlab,apply:gitlab,plan:anthropic,apply:anthropic,drift,audit,"
+want="tools,fmt,validate,tflint,shellcheck,policy,test,security,plan:folder,apply:folder,plan:ci,apply:ci,codex-auth,looper-heartbeat-url,plan:dev,apply:dev,plan:gitlab,apply:gitlab,plan:anthropic,apply:anthropic,drift,audit,"
 [ "$(printf '%s,' "${jobs[@]}")" = "$want" ] && ok "the jobs: ${jobs[*]}" || fail "the jobs are: ${jobs[*]}"
 stages=" $(q '.stages | join(" ")') "
 for j in "${jobs[@]}"; do
@@ -122,8 +122,8 @@ check() { # check WHAT WANT SOURCE BRANCH [VAR=VALUE...]
   got=$(pipeline "$@")
   [ "$got" = "$want" ] && ok "$what" || { fail "$what"; echo "     want $want"; echo "     got  $got"; }
 }
-check "protected main runs the Codex writer" "${lint}${stacks/plan:dev:on_success,/codex-auth:on_success,plan:dev:on_success,}" push main CI_COMMIT_REF_PROTECTED=true
-check "an unprotected main does not run the Codex writer" "$lint$stacks" push main CI_COMMIT_REF_PROTECTED=false
+check "protected main runs both secret writers" "${lint}${stacks/plan:dev:on_success,/codex-auth:on_success,looper-heartbeat-url:on_success,plan:dev:on_success,}" push main CI_COMMIT_REF_PROTECTED=true
+check "an unprotected main does not run either secret writer" "$lint$stacks" push main CI_COMMIT_REF_PROTECTED=false
 check "a push to main: the checks, then plan and apply of every stack, none manual" "$lint$stacks" push main
 check "a run from the web on main: the same" "$lint$stacks" web main
 check "an API run on main: the same" "$lint$stacks" api main
@@ -178,11 +178,13 @@ ok "each apply needs its own plan and applies that saved plan, in its environmen
 # ci after dev (#30): the ci stack reads the dev project's number, for the reader's account's federation.
 [ "$(q '.["codex-auth"].stage')" = lint ] && [ "$(q '.["codex-auth"].needs | length')" = 0 ] &&
   ok "the secret writer starts in the first stage without dependencies" || fail "the secret writer must start without dependencies in lint"
-[[ $(q '.["codex-auth"].script | join(" ")') == *'if [ -z "'*'${LOOPER_HEARTBEAT_URL:-}'*'" ]; then ci/codex-auth.sh; else'* ]] &&
-  ok "a heartbeat URL alone selects the federated writer" || fail "the writer skips federation for the heartbeat URL"
+[ "$(q '.["looper-heartbeat-url"].needs | join(",")')" = apply:ci ] &&
+  [ "$(q '.["looper-heartbeat-url"].rules')" = "$(q '.["codex-auth"].rules')" ] &&
+  ok "the heartbeat waits for apply:ci under the Codex writer's rules" || fail "post-apply heartbeat dependency or rules"
 writers=$(q 'to_entries | .[] | select(.value | tag == "!!map") | select(.value.script[]? | contains("ci/codex-auth.sh")) | .key')
-[ "$writers" = codex-auth ] && [ "$(q '.["codex-auth"].resource_group')" = codex-auth ] &&
-  ok "only the serialized codex-auth job writes versions; a delayed apply cannot replay its heartbeat" || fail "secret writers: $writers"
+[ "$writers" = "$(printf '%s\n' codex-auth looper-heartbeat-url)" ] &&
+  [ "$(q '.["codex-auth"].resource_group')" = codex-auth ] && [ "$(q '.["looper-heartbeat-url"].resource_group')" = codex-auth ] &&
+  ok "only the two serialized writer jobs write versions" || fail "secret writers: $writers"
 [ "$(q '.["plan:ci"].needs | join(",")')" = "tools,apply:dev" ] && [ "$(q '.["plan:dev"].needs | join(",")')" = "tools,apply:folder" ] &&
   [ "$(q '.["plan:gitlab"].needs | join(",")')" = "tools,apply:ci" ] && [[ $(q '.["plan:folder"].needs | join(",")') == tools,fmt,validate,tflint,shellcheck,policy,test,security ]] &&
   [ "$(q '.["plan:anthropic"].needs | join(",")')" = "$(q '.["plan:folder"].needs | join(",")')" ] &&
@@ -198,11 +200,11 @@ writers=$(q 'to_entries | .[] | select(.value | tag == "!!map") | select(.value.
   ok "the reader's key is tacplus-ci's tacplus-reader, never jody1-328023's" || fail "the reader's key: $(q '.variables.TACPLUS_READER_KMS_KEY')"
 
 for j in "${jobs[@]}"; do
-  case $j in plan:*|apply:*|drift|audit|codex-auth) want=yes ;; *) want=no ;; esac
+  case $j in plan:*|apply:*|drift|audit|codex-auth|looper-heartbeat-url) want=yes ;; *) want=no ;; esac
   has=$([ "$(q ".[\"$j\"].id_tokens.GCP_ID_TOKEN.aud // \"\"")" = 'https://iam.googleapis.com/$GCP_WIF_PROVIDER' ] && echo yes || echo no)
   [ "$has" = "$want" ] || fail "$j: id_token $has"
 done
-ok "only the plan, apply, drift, audit and Codex writer jobs have an id_token"
+ok "only the plan, apply, drift, audit and secret writer jobs have an id_token"
 for j in "${jobs[@]}"; do
   case $j in plan:anthropic|apply:anthropic|drift) want=https://api.anthropic.com,https://api.anthropic.com,https://api.anthropic.com ;; *) want= ;; esac
   got=$(q ".[\"$j\"].id_tokens // {} | to_entries | map(select(.key | test(\"^ANTHROPIC\"))) | map(.value.aud) | join(\",\")")

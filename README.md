@@ -1290,11 +1290,11 @@ The project machine also reads `codex-auth` in `tacplus-ci`: its latest version 
 adds a version only when it changes. To replace it, set the variable again and run the protected main pipeline.
 The value never enters OpenTofu state.
 
-On first deployment, leave `LOOPER_HEARTBEAT_URL` unset until `apply:ci` creates `looper-heartbeat-url` in
-`tacplus-ci`. Then set the Healthchecks.io ping URL in the protected, masked GitLab variable and run the
-protected main pipeline. Its `codex-auth` job writes the first version, or fails if the secret is missing.
-Complete this step before rolling out the image with heartbeat support (tacplus-dev/looper#401), so the
-supervisor has the URL on its first start. Rotate it through the same job. It adds a version only on change.
+The protected, masked GitLab variable `LOOPER_HEARTBEAT_URL` may already hold the Healthchecks.io ping URL
+before the `looper-heartbeat-url` secret exists in `tacplus-ci`. On protected main, `apply:ci` creates the
+secret. After it succeeds, the `looper-heartbeat-url` job writes the first version in the same pipeline.
+Rotate the URL through the same variable and job. An unchanged value adds no version.
+Complete the first write before rolling out the image with heartbeat support (tacplus-dev/looper#401).
 The project machine reads the latest version at each looper container start. With no version it logs once
 and starts with the variable unset. An already running container picks up a new version at its next start.
 The supervisor pings after each complete 15-minute check. Configure the check with a 15-minute period,
