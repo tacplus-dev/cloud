@@ -22,6 +22,9 @@ case ${1:-} in
     cat "$STUB_LOOPER_VM/docker-root" 2>/dev/null || echo "${LOOPER_VM_ROOT:-}/var/lib/docker"
     exit 0 ;;
   run)
+    if [ -f "$STUB_LOOPER_VM/heartbeat" ] && [ "${LOOPER_HEARTBEAT_URL:-}" = "$(cat "$STUB_LOOPER_VM/heartbeat")" ]; then
+      touch "$STUB_LOOPER_VM/heartbeat-received"
+    fi
     if [[ " $* " == *" bash -c "*" needed "* ]]; then
       n=$(cat "$STUB_LOOPER_VM/needed-exit" 2>/dev/null || echo 1)
       cat "$STUB_LOOPER_VM/needed-line" 2>/dev/null || echo "stub: needed exit $n"

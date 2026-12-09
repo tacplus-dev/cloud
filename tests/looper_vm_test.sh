@@ -28,6 +28,7 @@
 #
 #   tests/looper_vm_test.sh
 set -uo pipefail
+unset LOOPER_HEARTBEAT_URL
 here=$(cd "$(dirname "$0")/.." && pwd)
 script=$here/modules/projects/ci/files/looper-vm.sh
 failed=0
@@ -359,6 +360,14 @@ grep -qxF "mkfs.ext4 -q -m 0 -L looper-data $data" "$stub/mount" && grep -qxF "m
   grep -qxF "mount --bind $disk/cache $root/var/lib/looper-cache" "$stub/mount" && grep -qxF "mount -o remount,bind,exec $root/var/lib/looper-cache" "$stub/mount" &&
   ! grep -qxF "mount --bind $root/var/lib/looper-cache $root/var/lib/looper-cache" "$stub/mount" &&
   ok "a new data disk is formatted, mounted at $disk, its cache bind-mounted at the cache (exec) before it is used" || fail "the data disk: $(cat "$stub/mount")"
+[ "$(grep -c 'looper-heartbeat-url' "$work/out")" = 1 ] && ! grep -q LOOPER_HEARTBEAT_URL "$stub/docker" &&
+  ok "a missing heartbeat version is logged once and the project starts with it unset" || fail "missing heartbeat handling"
+project_world
+printf '%s' "$RANDOM-$RANDOM-$RANDOM" > "$stub/heartbeat"
+looper run
+[ -f "$stub/heartbeat-received" ] && grep -qF -- ' -e LOOPER_HEARTBEAT_URL ' "$stub/docker" &&
+  ! grep -qF -f "$stub/heartbeat" "$stub/docker" "$stub/calls" "$work/out" &&
+  ok "only the environment carries the latest heartbeat value to the project container" || fail "heartbeat delivery or disclosure"
 project_world
 echo 0 > "$stub/blkid-exit"
 looper run
@@ -383,6 +392,8 @@ looper run
   ok "the project's unusable cache is never removed (its state): nothing starts" || fail "the project's cache: exit $rc"
 project_world
 looper hub
+! grep -q looper-heartbeat-url "$stub/calls" && ! grep -q LOOPER_HEARTBEAT_URL "$stub/docker" &&
+  ok "the hub does not read or receive the heartbeat" || fail "the hub received the project heartbeat"
 grep -qxF "docker run --rm --name looper-hub --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus-dev -e LOOPER_MERGER_KEY=tacplus-merger -e LOOPER_ORG=tacplus-dev $image looper-vm hub --org tacplus-dev" "$stub/docker" &&
   grep -qxF "mount -o discard,defaults $data $disk" "$stub/mount" && grep -qxF "mount --bind $disk/cache $root/var/lib/looper-cache" "$stub/mount" && [ "$rc" = 1 ] &&
   ok "the hub runs looper-vm hub beside the project's looper, on its data disk, and is started again on exit 0" || fail "the hub: exit $rc, docker: $(cat "$stub/docker")"

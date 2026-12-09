@@ -178,6 +178,8 @@ ok "each apply needs its own plan and applies that saved plan, in its environmen
 # ci after dev (#30): the ci stack reads the dev project's number, for the reader's account's federation.
 [ "$(q '.["codex-auth"].stage')" = lint ] && [ "$(q '.["codex-auth"].needs | length')" = 0 ] &&
   ok "the secret writer starts in the first stage without dependencies" || fail "the secret writer must start without dependencies in lint"
+[[ $(q '.["codex-auth"].script | join(" ")') == *'if [ -z "'*'${LOOPER_HEARTBEAT_URL:-}'*'" ]; then ci/codex-auth.sh; else'* ]] &&
+  ok "a heartbeat URL alone selects the federated writer" || fail "the writer skips federation for the heartbeat URL"
 [ "$(q '.["plan:ci"].needs | join(",")')" = "tools,apply:dev" ] && [ "$(q '.["plan:dev"].needs | join(",")')" = "tools,apply:folder" ] &&
   [ "$(q '.["plan:gitlab"].needs | join(",")')" = "tools,apply:ci" ] && [[ $(q '.["plan:folder"].needs | join(",")') == tools,fmt,validate,tflint,shellcheck,policy,test,security ]] &&
   [ "$(q '.["plan:anthropic"].needs | join(",")')" = "$(q '.["plan:folder"].needs | join(",")')" ] &&
