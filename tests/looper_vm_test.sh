@@ -360,14 +360,24 @@ grep -qxF "mkfs.ext4 -q -m 0 -L looper-data $data" "$stub/mount" && grep -qxF "m
   grep -qxF "mount --bind $disk/cache $root/var/lib/looper-cache" "$stub/mount" && grep -qxF "mount -o remount,bind,exec $root/var/lib/looper-cache" "$stub/mount" &&
   ! grep -qxF "mount --bind $root/var/lib/looper-cache $root/var/lib/looper-cache" "$stub/mount" &&
   ok "a new data disk is formatted, mounted at $disk, its cache bind-mounted at the cache (exec) before it is used" || fail "the data disk: $(cat "$stub/mount")"
-[ "$(grep -c 'looper-heartbeat-url' "$work/out")" = 1 ] && ! grep -q LOOPER_HEARTBEAT_URL "$stub/docker" &&
+[ "$(grep -c 'looper-heartbeat-url' "$work/out")" = 1 ] && grep -qF 'looper-heartbeat-url: no version' "$work/out" && ! grep -q LOOPER_HEARTBEAT_URL "$stub/docker" &&
   ok "a missing heartbeat version is logged once and the project starts with it unset" || fail "missing heartbeat handling"
-project_world
+# The same VM picks up the first version on the next container start.
 printf '%s' "$RANDOM-$RANDOM-$RANDOM" > "$stub/heartbeat"
 looper run
 [ -f "$stub/heartbeat-received" ] && grep -qF -- ' -e LOOPER_HEARTBEAT_URL ' "$stub/docker" &&
   ! grep -qF -f "$stub/heartbeat" "$stub/docker" "$stub/calls" "$work/out" &&
   ok "only the environment carries the latest heartbeat value to the project container" || fail "heartbeat delivery or disclosure"
+for error in denied timeout invalid; do
+  project_world
+  echo "$error" > "$stub/heartbeat-error"
+  start=$(wc -l < "$work/out")
+  looper run
+  tail -n "+$((start + 1))" "$work/out" > "$work/heartbeat-log"
+  grep -qF 'looper-heartbeat-url: read failed' "$work/heartbeat-log" &&
+    ! grep -qF 'no version' "$work/heartbeat-log" && ! grep -q 'LOOPER_HEARTBEAT_URL=' "$stub/docker" &&
+    ok "a $error heartbeat response is reported as a read failure" || fail "$error heartbeat handling"
+done
 project_world
 echo 0 > "$stub/blkid-exit"
 looper run

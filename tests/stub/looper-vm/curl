@@ -11,12 +11,13 @@
 # else DONE with no error). Each call is logged to STUB_LOOPER_VM/calls: its method and URL, the bearer token it sent
 # and its data.
 set -uo pipefail
-url='' auth='' method=GET data=''
+url='' auth='' method=GET data='' format=''
 while [ $# -gt 0 ]; do
   case $1 in
     -X) method=$2; shift ;;
     -H) [[ $2 == Authorization:* ]] && auth=${2#Authorization: Bearer }; shift ;;
     -d) data=$2; shift ;;
+    -w) format=$2; shift ;;
     --max-time | --retry) shift ;;
     -*) ;;
     *) url=$1 ;;
@@ -31,8 +32,17 @@ case $url in
   "$md/project/attributes/"*) f=$STUB_LOOPER_VM/project-attributes/${url#"$md/project/attributes/"}; [ -f "$f" ] || exit 22; cat "$f" ;;
   "$md/instance/name") cat "$STUB_LOOPER_VM/name" 2>/dev/null || printf check-tacplus-x1y2 ;;
   https://secretmanager.googleapis.com/v1/projects/tacplus-ci/secrets/looper-heartbeat-url/versions/latest:access\?fields=payload/data)
-    [ "$auth" = vm-token ] && [ "$method" = GET ] && [ -f "$STUB_LOOPER_VM/heartbeat" ] || exit 22
-    printf '{"payload":{"data":"%s"}}\n' "$(base64 < "$STUB_LOOPER_VM/heartbeat")" ;;
+    [ "$auth" = vm-token ] && [ "$method" = GET ] || exit 22
+    case $(cat "$STUB_LOOPER_VM/heartbeat-error" 2>/dev/null) in
+      denied) status=403 ;;
+      timeout) exit 28 ;;
+      invalid) status=200; printf '{"payload":{"data":"!"}}' ;;
+      *) if [ -f "$STUB_LOOPER_VM/heartbeat" ]; then
+           status=200; printf '{"payload":{"data":"%s"}}' "$(base64 < "$STUB_LOOPER_VM/heartbeat")"
+         else status=404; fi ;;
+    esac
+    printf '%b' "${format//\%\{http_code\}/$status}"
+    [ "$status" = 200 ] || exit 22 ;;
   https://compute.googleapis.com/compute/v1/projects/*/instanceGroupManagers/*/*)
     [ "$auth" = vm-token ] && [ "$method" = POST ] && [ ! -f "$STUB_LOOPER_VM/resize-fails" ] || exit 22
     case $url in
