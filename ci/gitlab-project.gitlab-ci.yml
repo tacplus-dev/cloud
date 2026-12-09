@@ -250,6 +250,14 @@ codex-auth:
     - |
       cd src && if [ -z "${CODEX_AUTH_JSON_B64:-}${HUB_SIGN_IN_CODE:-}${PROJECT_GITLAB_TOKEN:-}${LOOPER_HEARTBEAT_URL:-}" ]; then ci/codex-auth.sh; else source ci/lib.sh && : "${GCP_ID_TOKEN:?}" "${GCP_WIF_PROVIDER:?}" "${GCP_DEPLOY_SA:?}" && ci_federate gcp "$GCP_DEPLOY_SA" && ci/codex-auth.sh; fi
 
+looper-heartbeat-url:
+  extends: codex-auth
+  stage: projects
+  needs: [apply:ci]
+  script:
+    - |
+      cd src && if [ -n "${LOOPER_HEARTBEAT_URL:-}" ]; then source ci/lib.sh && ci_federate gcp "$GCP_DEPLOY_SA" && ci/codex-auth.sh looper-heartbeat-url; fi
+
 plan:dev:
   extends: .plan
   stage: projects

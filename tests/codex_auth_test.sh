@@ -10,7 +10,14 @@ cat > "$t/gcloud" <<'STUB'
 set -euo pipefail
 printf '%s\n' "$*" >> "$CALLS"
 case "$1 $2 $3" in
-  'secrets versions list') [ "${FAIL_LIST:-}" != 1 ] || exit 1; [ ! -f "$OLD" ] || echo version ;;
+  'secrets list --project=tacplus-ci')
+    [ "${FAIL_SECRETS:-}" != 1 ] || exit 1
+    pattern=${4#--filter=name.basename()~}
+    for secret in codex-auth hub-sign-in project-gitlab-token looper-heartbeat-url looper-heartbeat-url-old; do
+      if [ "$secret" != "${MISSING:-}" ] && [[ $secret =~ $pattern ]]; then echo "$secret"; fi
+    done
+    ;;
+  'secrets versions list') [ "$4" != "${MISSING:-}" ] || exit 1; [ "${FAIL_LIST:-}" != 1 ] || exit 1; [ ! -f "$OLD" ] || echo version ;;
   'secrets versions access') [ "${FAIL_ACCESS:-}" != 1 ] || exit 1; cat "$OLD" ;;
   'secrets versions add') cat > "$ADDED" ;;
   *) exit 1 ;;
@@ -42,4 +49,23 @@ for var in CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE PROJECT_GITLAB_TOKEN LOOPER_HEAR
   case $var in CODEX_AUTH_JSON_B64) secret=codex-auth ;; HUB_SIGN_IN_CODE) secret=hub-sign-in ;; PROJECT_GITLAB_TOKEN) secret=project-gitlab-token ;; LOOPER_HEARTBEAT_URL) secret=looper-heartbeat-url ;; esac
   grep -q "secrets versions add $secret " "$CALLS"
 done
+# First deploy: lint sees no secret, apply creates it, then the post-apply job can write and retry.
+unset CODEX_AUTH_JSON_B64 HUB_SIGN_IN_CODE PROJECT_GITLAB_TOKEN
+export LOOPER_HEARTBEAT_URL=$RANDOM-$RANDOM
+rm -f "$OLD" "$ADDED" "$CALLS"
+MISSING=looper-heartbeat-url "$here/ci/codex-auth.sh" > "$t/first" 2>&1
+[ "$(grep -F looper-heartbeat-url "$t/first")" = 'looper-heartbeat-url: secret does not exist; skipping' ]
+[ ! -e "$ADDED" ]
+if FAIL_SECRETS=1 "$here/ci/codex-auth.sh" >/dev/null 2>&1; then exit 1; fi
+if MISSING=looper-heartbeat-url "$here/ci/codex-auth.sh" looper-heartbeat-url >/dev/null 2>&1; then exit 1; fi
+# A set sign-in variable must not be written again by the post-apply job.
+export HUB_SIGN_IN_CODE=$RANDOM
+: > "$CALLS"
+"$here/ci/codex-auth.sh" looper-heartbeat-url > "$t/post"
+cmp "$ADDED" <(printf '%s' "$LOOPER_HEARTBEAT_URL")
+mv "$ADDED" "$OLD"
+"$here/ci/codex-auth.sh" looper-heartbeat-url >> "$t/post"
+[ ! -e "$ADDED" ]
+[ "$(grep -c 'secrets versions add ' "$CALLS")" = 1 ]
+if grep -qF 'hub-sign-in' "$CALLS" || grep -qF "$LOOPER_HEARTBEAT_URL" "$CALLS" "$t/first" "$t/post"; then exit 1; fi
 echo 'secret writer tests passed'

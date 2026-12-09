@@ -1291,9 +1291,11 @@ adds a version only when it changes. To replace it, set the variable again and r
 The value never enters OpenTofu state.
 
 Set the Healthchecks.io ping URL in this repository's protected, masked GitLab variable
-`LOOPER_HEARTBEAT_URL`. After the CI stack creates `looper-heartbeat-url` in `tacplus-ci`, the protected main
-pipeline writes the first version and updates it only on change. The project machine reads the latest version
-when it starts the looper container. With no version, it logs once and starts with the variable unset.
+`LOOPER_HEARTBEAT_URL`. On protected main, the lint-stage `codex-auth` job logs and skips any secret that does
+not exist yet. On first deploy, `apply:ci` creates `looper-heartbeat-url` in `tacplus-ci`. The `looper-heartbeat-url`
+job waits for `apply:ci`, then runs the same writer for that secret alone. Both jobs add a version only on change.
+The project machine reads the latest version when it starts the looper container. If it starts before the first
+version is written, it logs once and runs with the variable unset until the container's next startup.
 The supervisor pings after each complete 15-minute check. Configure the check with a 15-minute period,
 30-minute grace and email alerts (tacplus-dev/looper#400).
 
