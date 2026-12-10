@@ -3,14 +3,15 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Tests the looper VM's script (modules/projects/ci/files/looper-vm.sh, #108) against stubs (tests/stub/looper-vm: the
-# metadata server and Compute's resize behind a stub curl, docker and systemctl), in a scratch root (LOOPER_VM_ROOT).
-# With no image in the metadata, or one not by digest, nothing runs and the VM is not sized down. With one: the cache
-# directory is made, or removed and made again when unusable; the image is pulled by its digest, retried a bounded
-# number of times (all failed, the run fails, for systemd to start it again, and no container starts); the main
-# container runs with the project's name, the cache and the VM's container socket, on the host's network. Its exit 0
-# is idle: post resizes the VM's own group (the metadata's looper-group) to 0 with the VM's token, and if that fails
-# powers the VM off. A non-zero exit, or an exit 0 during a stop (a spot preemption), is not idle: nothing is resized.
-# stop gives the container 25 s. Before any container starts, the containers the main one starts through the socket
+# metadata server and Compute's resize and stopInstances behind a stub curl, docker and systemctl), in a scratch root
+# (LOOPER_VM_ROOT). With no image in the metadata, or one not by digest, nothing runs and the VM is not stopped. With
+# one: the cache directory is made, or removed and made again when unusable; the image is pulled by its digest, retried
+# a bounded number of times (all failed, the run fails, for systemd to start it again, and no container starts); the
+# main container runs with the project's name, the cache and the VM's container socket, on the host's network. Its exit
+# 0 is idle: post has the VM's own group (the metadata's looper-group) stop it (stopInstances, its cache disk kept,
+# #134) with the VM's token, never resizes it, and if that fails powers the VM off. A non-zero exit, or an exit 0 during
+# a stop (a spot preemption), is not idle: nothing is stopped. stop gives the container 25 s. Before any container
+# starts, the containers the main one starts through the socket
 # (the builds) are cut off from the VM's metadata server (#111): one iptables rule in DOCKER-USER, made once; if it
 # cannot be made, nothing starts. A reserved machine (#111, looper-role check or merger) runs looper-vm check or
 # merger, given looper-env's LOOPER_* settings alone; the merger, which runs no project code, without the container
@@ -46,6 +47,7 @@ world() {
   printf %s tacplus > "$stub/attributes/looper-repo"
   printf %s "$1" > "$stub/attributes/looper-image"
   printf %s "$group" > "$stub/attributes/looper-group"
+  printf %s looper-vm-tacplus-ab12 > "$stub/name"
   : > "$stub/calls"; : > "$stub/docker"; : > "$stub/systemctl"; : > "$stub/mount"; : > "$stub/iptables"
 }
 # looper ARG: the script, as the unit runs it; its status in $rc.
@@ -57,14 +59,16 @@ looper() {
 # The rule that keeps the build containers (Docker's bridge, forwarded through DOCKER-USER) off the metadata server:
 # every TCP port but DNS's, which the containers' resolver is.
 cutoff="-w -I DOCKER-USER -d 169.254.169.254/32 -p tcp ! --dport 53 -j REJECT --reject-with tcp-reset"
-resized() { grep -qxF "POST https://compute.googleapis.com/compute/v1/$group/resize?size=0 Bearer vm-token" "$stub/calls"; }
+# stopped: the VM's own group stopped it (#134), and resized nothing (a resize to 0 deletes the VM and its cache disk).
+stopped() { grep -qxF "POST https://compute.googleapis.com/compute/v1/$group/stopInstances Bearer vm-token {\"instances\":[\"https://compute.googleapis.com/compute/v1/projects/tacplus-ci/zones/us-central1-b/instances/looper-vm-tacplus-ab12\"]}" "$stub/calls" && ! grep -q resize "$stub/calls"; }
+resized() { grep -q -e resize -e stopInstances "$stub/calls"; }
 
 # No image yet (looper#239): nothing runs, and the group is left as it is.
 world ""
 looper run
 [ "$rc" = 0 ] && [ ! -s "$stub/docker" ] && ok "no image: the run exits 0 and starts no container" || fail "no image: exit $rc, docker: $(cat "$stub/docker")"
 looper post
-! resized && [ ! -s "$stub/systemctl" ] && ok "no image: the group is not resized, the VM not powered off" || fail "no image: $(cat "$stub/calls" "$stub/systemctl")"
+! resized && [ ! -s "$stub/systemctl" ] && ok "no image: the VM is not stopped, nor powered off" || fail "no image: $(cat "$stub/calls" "$stub/systemctl")"
 
 # An image not by digest: refused, nothing runs.
 world ghcr.io/tacplus-dev/looper/looper-vm:1.0
@@ -85,11 +89,11 @@ mount -o remount,bind,exec $root/var/lib/looper-cache" ] && ok "the cache is bin
 grep -qxF "iptables ${cutoff/-I/-C}" "$stub/iptables" && grep -qxF "iptables $cutoff" "$stub/iptables" &&
   ok "the build containers are cut off from the metadata server (#111)" || fail "the metadata cut-off: $(cat "$stub/iptables")"
 looper post
-resized && [ ! -s "$stub/systemctl" ] && ok "idle: the VM's own group is resized to 0 with the VM's token" || fail "idle: $(cat "$stub/calls" "$stub/systemctl")"
+stopped && [ ! -s "$stub/systemctl" ] && ok "idle: the VM's own group stops it with the VM's token, its cache disk kept (#134)" || fail "idle: $(cat "$stub/calls" "$stub/systemctl")"
 
 : > "$stub/calls"
 looper post
-! resized && ok "a second post (a restart's) resizes nothing" || fail "a second post resized again"
+! resized && ok "a second post (a restart's) stops nothing" || fail "a second post stopped again"
 
 # A restart's run finds the rule made: it is not made twice.
 world "$image"
@@ -103,7 +107,7 @@ world "$image"
 looper run
 [ "$rc" = 1 ] && ! grep -q '^docker run ' "$stub/docker" && ok "no cut-off: no container, the run fails" || fail "no cut-off: exit $rc, docker: $(cat "$stub/docker")"
 looper post
-! resized && ok "no cut-off is not idle" || fail "no cut-off resized the group"
+! resized && ok "no cut-off is not idle" || fail "no cut-off stopped the VM"
 
 # A reserved machine (#111): the rolling check runs looper-vm check, with the socket (its builds), the cache and its
 # app's IDs (looper-env), a line that is no LOOPER_* setting left out.
@@ -111,6 +115,7 @@ check_group=projects/tacplus-ci/zones/us-central1-b/instanceGroupManagers/check-
 world "$image"
 printf %s check > "$stub/attributes/looper-role"
 printf %s "$check_group" > "$stub/attributes/looper-group"
+rm -f "$stub/name"
 printf '%s\n' LOOPER_MANAGER_APP_ID=5632100 LOOPER_MANAGER_INSTALLATION_ID=179024536 'PATH=/evil' 'LOOPER_X=a b' > "$stub/attributes/looper-env"
 looper run
 grep -qxF "docker run --rm --name looper-vm --network host --log-driver=gcplogs --log-opt gcp-log-cmd=false -v /var/run/docker.sock:/var/run/docker.sock -v $root/var/lib/looper-cache:/var/lib/looper-cache -e LOOPER_CACHE=/var/lib/looper-cache -e LOOPER_CACHE_HOST=$root/var/lib/looper-cache -e LOOPER_VM_REPO=tacplus -e LOOPER_MANAGER_APP_ID=5632100 -e LOOPER_MANAGER_INSTALLATION_ID=179024536 $image looper-vm check --repo tacplus" "$stub/docker" &&
@@ -565,20 +570,20 @@ printf %s tacplus-dev > "$stub/attributes/looper-org"
 looper run
 [ "$rc" = 0 ] && ! grep -q '^docker run ' "$stub/docker" && ok "an org VM that names a repository too runs nothing" || fail "org and repo: exit $rc, docker: $(cat "$stub/docker")"
 
-# The resize fails: the VM powers off, it does not loop.
+# The stop fails: the VM powers off, it does not loop.
 world "$image"
 : > "$stub/resize-fails"
 looper run
 looper post
-[ "$rc" = 0 ] && grep -qxF "systemctl poweroff --no-block" "$stub/systemctl" && ok "idle, the resize refused: the VM powers off" || fail "resize refused: exit $rc, $(cat "$stub/systemctl")"
+[ "$rc" = 0 ] && grep -qxF "systemctl poweroff --no-block" "$stub/systemctl" && ok "idle, the stop refused: the VM powers off" || fail "stop refused: exit $rc, $(cat "$stub/systemctl")"
 
-# A failure is not idle: systemd starts it again (Restart=on-failure), nothing is resized.
+# A failure is not idle: systemd starts it again (Restart=on-failure), nothing is stopped.
 world "$image"
 echo 3 > "$stub/exit"
 looper run
 [ "$rc" = 3 ] && ok "the container's failure is the run's" || fail "a failure: exit $rc"
 looper post
-! resized && ok "a failure resizes nothing" || fail "a failure resized the group"
+! resized && ok "a failure stops nothing" || fail "a failure stopped the VM"
 
 # A spot preemption: the unit's stop during the run; the container's exit 0 is not idle.
 world "$image"
@@ -586,7 +591,7 @@ world "$image"
 looper run
 grep -qxF "docker stop -t 25 looper-vm" "$stub/docker" && ok "a stop gives the container 25 s after its SIGTERM" || fail "the stop: $(cat "$stub/docker")"
 looper post
-! resized && [ ! -s "$stub/systemctl" ] && ok "a preemption's exit 0 is not idle: the group stays at 1, which recreates the VM" || fail "a preemption resized the group: $(cat "$stub/calls")"
+! resized && [ ! -s "$stub/systemctl" ] && ok "a preemption's exit 0 is not idle: the group stays at 1, which repairs the VM" || fail "a preemption stopped the VM: $(cat "$stub/calls")"
 
 # The pull is retried, bounded.
 world "$image"

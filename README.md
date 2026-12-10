@@ -1274,13 +1274,18 @@ Nothing of it is tested end to end here: the first exchange is the Admiral's (ad
 
 #108; `decisions/looper-build-vms-2026-11-24.md` (tacplus-dev/roadmap). One looper+builder per project, outside the
 deployment cluster, in `tacplus-ci` (`modules/projects/ci/looper-vms.tf`; the projects in `modules/settings`'
-`looper_vms`, tacplus first). Each is a zonal instance group `looper-vm-<repo>`, at 0 until the kicker
-(tacplus-dev/looper#241) sizes it to 1, of one C4A VM (spot or not, its Hyperdisk Balanced boot disk only a cache) on
+`looper_vms`, tacplus first). Each is a zonal instance group `looper-vm-<repo>`, a manual standby group (#134) at 0
+until the kicker (tacplus-dev/looper#241) starts its stopped VM (`startInstances`, tacplus-dev/looper#339) or, with
+none yet, sizes it to 1, of one C4A VM (spot or not, its Hyperdisk Balanced boot disk only a cache) on
 stock Container-Optimized OS for arm64 (`modules/settings`' `cos_arm64_image`). The VM has no external address (NAT), no SSH key, the
 project's keys blocked and no firewall rule to it; its window is Cloud Logging. One cloud-init for every project
 (`files/looper-vm-cloud-init.yaml`, `files/looper-vm.sh`, tested by `tests/looper_vm_test.sh`) reads the repository,
 the image (by digest; empty: nothing runs) and the VM's group from the metadata, pulls the image (through the ghcr.io
-cache, above, #134) and runs it with the cache and the container socket; when the container exits 0 (idle), the VM sizes its own group to 0. Before the
+cache, above, #134) and runs it with the cache and the container socket; when the container exits 0 (idle), the VM has
+its own group stop it (`stopInstances`): its boot disk, the cache (Docker's images, the modules), is kept for the next
+start, and a re-pin refreshes a running VM in place (`REFRESH`) rather than replacing it. Before #134 an idle VM sized
+its group to 0, which deleted the VM and its disk, so every start was cold and fetched its images again through the
+NAT. Before the
 container starts, the containers it starts through the socket (the builds, on Docker's bridge) are cut off from the
 VM's metadata server, and so from its account's tokens (#111; the panel's finding 5): one rule in `DOCKER-USER` refuses
 every TCP port of 169.254.169.254 but DNS's; if it cannot be made, nothing starts.
@@ -1314,7 +1319,7 @@ main pipeline; the first-stage writer adds a version only when it changed. The p
 of the project looper hold no GitLab credential); it writes nothing on GitLab. Rotate it the same way.
 
 The VM's account `looper-vm-<repo>`, keyless, writes logs, reads the secret `looper-model-token` and no other, signs
-with `tacplus-looper`'s key (never `tacplus-manager`'s), and resizes its own group alone (the custom role
+with `tacplus-looper`'s key (never `tacplus-manager`'s), and stops its VM through its own group alone (the custom role
 `looperVmResizer`: an instance group's get and update, conditioned on the group's name). The kicker's jobs (the looper
 project's environment `kicker`) hold the same role on the `looper-vm-` groups alone. `looper-model-token` is made with
 no version and no adder: Jody adds its value out of band (`gcloud secrets versions add looper-model-token

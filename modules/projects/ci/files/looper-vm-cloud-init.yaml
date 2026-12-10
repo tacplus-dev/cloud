@@ -6,7 +6,7 @@
 # stock Container-Optimized OS, which runs it at each boot. It writes the one script (files/looper-vm.sh, under /etc,
 # which COS keeps writable for the boot) and the unit that runs it, and starts the unit without waiting on it. Nothing
 # here differs between projects or holds a secret: the script reads the project and the image from the metadata.
-# The unit: an idle exit (0) is not started again, and its ExecStopPost sizes the group to 0; a failure is, after 30
+# The unit: an idle exit (0) is not started again, and its ExecStopPost stops the VM (#134); a failure is, after 30
 # s; a stop (a spot preemption's shutdown) gives the container 25 s after its SIGTERM, inside TimeoutStopSec.
 # The hub's unit (#157) runs the hub on the project machine alone: elsewhere its script exits 0 at once, and the unit
 # stops there.

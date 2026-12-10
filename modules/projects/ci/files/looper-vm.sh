@@ -51,12 +51,13 @@
 #   looper-vm.sh stop   ExecStop: a stop asked of the unit (a spot preemption's shutdown, about 30 s): marks it, so
 #                       that the container's exit is not taken for idle, and gives the container 25 s after its SIGTERM
 #                       to push its checkpoints (TimeoutStopSec=30).
-#   looper-vm.sh post   ExecStopPost: after an idle exit alone, resizes the VM's own group to 0 through the Compute
-#                       API, with the VM's token (its account's one grant there, on that group alone): the group
-#                       deletes the VM, and the project costs nothing until the kicker sizes it to 1 again. A check
-#                       machine's group stops its VM instead (stopInstances): its boot disk, the cache, is kept for
-#                       the next check, and nothing but the disk costs until the merger's machine starts it. If that
-#                       call fails, it says so and powers the VM off: it never loops or waits on it.
+#   looper-vm.sh post   ExecStopPost: after an idle exit alone, has the VM's own group stop it (stopInstances)
+#                       through the Compute API, with the VM's token (its account's one grant there, on that group
+#                       alone): its boot disk, the cache, is kept for the next start, and nothing but the disk costs
+#                       until the kicker (a looper VM's, looper#339) or the merger's machine (a check machine's) starts
+#                       it again. Before #134 a looper VM's group was resized to 0, which deleted the VM and its disk:
+#                       every start was cold, its images and modules fetched again through the NAT. If that call
+#                       fails, it says so and powers the VM off: it never loops or waits on it.
 #
 # LOOPER_VM_ROOT, empty on the VM, is where tests/looper_vm_test.sh keeps the cache, the data disk's mount, Docker's
 # settings and old root, and the run directory instead of /; LOOPER_VM_POLL, 10 on the VM, the seconds between a failed
@@ -437,24 +438,13 @@ post() {
   local group token name
   group=$(metadata looper-group)
   token=$(vm_token)
-  if [ "$(metadata looper-role)" = check ]; then
-    name=$(curl -sf --max-time 10 --retry 3 -H 'Metadata-Flavor: Google' "$md/instance/name" || true)
-    if [[ $group =~ ^projects/[a-z0-9-]+/zones/[a-z0-9-]+/instanceGroupManagers/[a-z0-9-]+$ ]] && [[ $name =~ ^[a-z][a-z0-9-]*$ ]] &&
-      [ -n "$token" ] && curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-        -d "{\"instances\":[\"$compute/${group%/instanceGroupManagers/*}/instances/$name\"]}" "$compute/$group/stopInstances" >/dev/null; then
-      log "idle: $group stops this VM, its cache disk kept"
-    else
-      log "idle, but $group could not stop this VM: powering off"
-      systemctl poweroff --no-block
-    fi
-    return 0
-  fi
-  if [[ $group =~ ^projects/[a-z0-9-]+/zones/[a-z0-9-]+/instanceGroupManagers/[a-z0-9-]+$ ]] && [ -n "$token" ] &&
-    curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Length: 0' \
-      "$compute/$group/resize?size=0" >/dev/null; then
-    log "idle: $group resized to 0, which deletes this VM"
+  name=$(curl -sf --max-time 10 --retry 3 -H 'Metadata-Flavor: Google' "$md/instance/name" || true)
+  if [[ $group =~ ^projects/[a-z0-9-]+/zones/[a-z0-9-]+/instanceGroupManagers/[a-z0-9-]+$ ]] && [[ $name =~ ^[a-z][a-z0-9-]*$ ]] &&
+    [ -n "$token" ] && curl -sf --max-time 30 --retry 3 -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+      -d "{\"instances\":[\"$compute/${group%/instanceGroupManagers/*}/instances/$name\"]}" "$compute/$group/stopInstances" >/dev/null; then
+    log "idle: $group stops this VM, its cache disk kept"
   else
-    log "idle, but $group could not be resized to 0: powering off"
+    log "idle, but $group could not stop this VM: powering off"
     systemctl poweroff --no-block
   fi
   return 0
