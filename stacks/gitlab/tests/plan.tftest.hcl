@@ -252,15 +252,16 @@ run "stack" {
     error_message = "tacplus-dev/build's schedules are not the nightly of every pinned repository (#67: 03:00 UTC, the input nightly: true and no repo) and the two release schedules (#112: release-main at 08:00 UTC, release: main; release-branches every 3 h at :30, release: branches; no repo)."
   }
   # fleet-seatrials reads tacplus-dev/build's release records with its own JOB-TOKEN (#117; tacplus-dev/looper#262,
-  # tacplus-dev/fleet-seatrials#82): build's job token allowlist admits it, and no other project. Its trigger, whose
-  # token is build's BUILD_SEATRIALS_TRIGGER_TOKEN, waits for fleet-seatrials#82 to be live: none yet.
+  # tacplus-dev/fleet-seatrials#82): build's job token allowlist admits it, and no other project. Build starts its
+  # pipeline with one trigger, seatrials, whose token is build's BUILD_SEATRIALS_TRIGGER_TOKEN, scoped to
+  # seatrials-trigger (protected, masked and a protected environment: the module's run "gitlab" below).
   assert {
     condition     = output.build.job_token_readers == { "tacplus-dev/fleet-seatrials" = 77 }
     error_message = "tacplus-dev/build's job token allowlist does not admit tacplus-dev/fleet-seatrials alone (#117)."
   }
   assert {
-    condition     = output.build.downstream_triggers == {}
-    error_message = "The stack makes a downstream trigger before tacplus-dev/fleet-seatrials#82 is live (#117)."
+    condition     = output.build.downstream_triggers == { seatrials = { project = "77", variable = { key = "BUILD_SEATRIALS_TRIGGER_TOKEN", environment_scope = "seatrials-trigger" } } }
+    error_message = "The stack does not make fleet-seatrials' one trigger, its token tacplus-dev/build's BUILD_SEATRIALS_TRIGGER_TOKEN scoped to seatrials-trigger (#117)."
   }
 }
 
