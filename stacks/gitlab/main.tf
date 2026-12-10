@@ -119,7 +119,7 @@ module "gitlab" {
       seatrials = {
         project           = "tacplus-dev/fleet-seatrials"
         description       = "BUILD_SEATRIALS_TRIGGER_TOKEN of tacplus-dev/build"
-        rotate_by         = "2027-03-02"
+        rotate_by         = "2027-03-10"
         variable_key      = "BUILD_SEATRIALS_TRIGGER_TOKEN"
         environment_scope = "seatrials-trigger"
       }
