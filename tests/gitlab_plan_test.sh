@@ -21,6 +21,7 @@
 # (#100), the manager runner, the same but tags arm64 and manager, and its token's version in gitlab-runner-manager
 # (#106), the nightly runner, the same but tags arm64 and build-nightly, and its token's version in
 # gitlab-runner-nightly (#116), tacplus-dev/build's job token allowlist entry for tacplus-dev/fleet-seatrials (#117),
+# fleet-seatrials' trigger, its token build's BUILD_SEATRIALS_TRIGGER_TOKEN and its protected environment seatrials-trigger (#117),
 # and its variables for a tag's release (#148: the release registry, the tags' provider by tacplus-ci's number, release-publish),
 # and no tacplus-ci pool's runner (#113); it replaces, changes or deletes nothing else; the old form of the protection is
 # refused, as gitlab.com refused it. The fixture is built from the GitLab and Google APIs' documented answers, not recorded: the looper's token cannot
@@ -108,7 +109,7 @@ if plan; then
   variable=$(change 'module.gitlab.gitlab_project_variable.build["BUILD_GATES_REQUESTS_tacplus"]')
   jq -e '.actions == ["create"] and .after.project == "4003" and .after.key == "BUILD_GATES_REQUESTS_tacplus" and
     .after.value == "3 10Gi 3500m 12Gi" and (.after.protected | not) and (.after.masked | not) and .after.raw and .after.environment_scope == "*"' <<< "$variable" > /dev/null &&
-    [ "$(jq -c '[.resource_changes[] | select(.type == "gitlab_project_variable" and .change.after.project == "4003") | .change.after.key] | sort' "$work/plan.json")" = '["BUILD_GATES_REQUESTS_tacplus","BUILD_REGISTRY","GCP_PUBLISH_SA","GCP_WIF_PROVIDER"]' ] &&
+    [ "$(jq -c '[.resource_changes[] | select(.type == "gitlab_project_variable" and .change.after.project == "4003") | .change.after.key] | sort' "$work/plan.json")" = '["BUILD_GATES_REQUESTS_tacplus","BUILD_REGISTRY","BUILD_SEATRIALS_TRIGGER_TOKEN","GCP_PUBLISH_SA","GCP_WIF_PROVIDER"]' ] &&
     ok "tacplus-dev/build's BUILD_GATES_REQUESTS_tacplus: tacplus's gates job requests 3 CPU 10Gi, limits 3500m 12Gi, no other repository's (#82, #83, #87)" ||
     fail "BUILD_GATES_REQUESTS_tacplus: $variable"
   # Where a tag's release (<repo>/vX.Y.Z) publishes (#148, tacplus-dev/tacplus#223): the release registry in tacplus-ci,
@@ -227,13 +228,24 @@ if plan; then
   jq -e '.actions == ["create"] and .after.access_level == "reporter" and .after.project == "4003" and .after.user_id == 2002' <<< "$member" > /dev/null &&
     ok "tacplus-looper-bot: a Reporter of tacplus-dev/build (#12)" || fail "the membership: $member"
   # fleet-seatrials reads tacplus-dev/build's release records with its own JOB-TOKEN (#117; tacplus-dev/looper#262):
-  # build's (4003) job token allowlist admits fleet-seatrials (4004); its trigger waits for tacplus-dev/fleet-seatrials#82.
+  # build's (4003) job token allowlist admits fleet-seatrials (4004); build starts its pipeline with a trigger of
+  # fleet-seatrials, its token build's protected, masked BUILD_SEATRIALS_TRIGGER_TOKEN, scoped to seatrials-trigger, a
+  # protected environment of build that Maintainers deploy to.
   scope=$(change 'module.gitlab.gitlab_project_job_token_scope.build["tacplus-dev/fleet-seatrials"]')
   jq -e '.actions == ["create"] and .after.project == "4003" and .after.target_project_id == 4004' <<< "$scope" > /dev/null &&
     [ "$(jq -c '[.resource_changes[] | select(.type == "gitlab_project_job_token_scope") | .index]' "$work/plan.json")" = '["tacplus-dev/fleet-seatrials"]' ] &&
     ok "tacplus-dev/build's job token allowlist admits tacplus-dev/fleet-seatrials, and no other project (#117)" || fail "the job token allowlist: $scope"
-  [ -z "$(jq -r '.resource_changes[] | select(.address | startswith("module.gitlab.gitlab_pipeline_trigger.downstream")) | .address' "$work/plan.json")" ] &&
-    ok "no downstream trigger before tacplus-dev/fleet-seatrials#82 is live (#117)" || fail "a downstream trigger is planned"
+  trigger=$(change 'module.gitlab.gitlab_pipeline_trigger.downstream["seatrials"]')
+  variable=$(change 'module.gitlab.gitlab_project_variable.downstream_trigger["seatrials"]')
+  environment=$(change 'module.gitlab.gitlab_project_protected_environment.downstream["seatrials"]')
+  jq -e '.actions == ["create"] and .after.project == "4004"' <<< "$trigger" > /dev/null &&
+    jq -e '.actions == ["create"] and .after.project == "4003" and .after.key == "BUILD_SEATRIALS_TRIGGER_TOKEN" and
+      .after.protected == true and .after.masked == true and .after.environment_scope == "seatrials-trigger"' <<< "$variable" > /dev/null &&
+    jq -e '.actions == ["create"] and .after.project == "4003" and .after.environment == "seatrials-trigger" and
+      ([.after.deploy_access_levels_attribute[].access_level] == ["maintainer"])' <<< "$environment" > /dev/null &&
+    [ "$(jq -c '[.resource_changes[] | select(.address | startswith("module.gitlab.gitlab_pipeline_trigger.downstream")) | .index]' "$work/plan.json")" = '["seatrials"]' ] &&
+    ok "a trigger of tacplus-dev/fleet-seatrials, its token tacplus-dev/build's protected, masked BUILD_SEATRIALS_TRIGGER_TOKEN scoped to the protected environment seatrials-trigger (#117)" ||
+    fail "the seatrials trigger: $trigger $(jq -c 'del(.before)' <<< "$variable") $environment"
   # tacplus-dev/build's .gitlab-ci.yml is written last (#124): after every other resource of the module, so an apply
   # that fails half way (pipeline 3126360884) leaves no file whose runners, variables or triggers are unmade; the
   # schedules that need its inputs (#112) alone after it.

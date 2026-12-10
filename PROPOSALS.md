@@ -810,8 +810,9 @@ the looper then marks it `promoted` or `declined` here with the date.
   job, which runs a repository's code. Decided (the hub, 2026-11-26): as designed, `seatrials-trigger` a protected
   environment, two commits. The first is landed: the allowlist entry and the module's `downstream_triggers` (with the
   protected environment), the stack's map empty; no `members` entry, as the triggered pipelines' user, the group bot,
-  inherits Reporter. Left: the stack's `seatrials` entry (its `rotate_by` 90 days from the day it lands) once
-  fleet-seatrials#82 is live; the hub makes fleet-seatrials' daily schedule as a member of tacplus-dev, or a
+  inherits Reporter. The second, the stack's `seatrials` entry (its `rotate_by` 2027-03-02, 90 days from 2026-12-02),
+  went in without waiting for fleet-seatrials#82 (the hub, 2026-12-02, under the release cycle: a triggered pipeline
+  deploys from source until it is live). Left: the hub makes fleet-seatrials' daily schedule as a member of tacplus-dev, or a
   `members` entry here for its owner.
 - **An authoritative job token allowlist of tacplus-dev/build** (looper, #117, 2026-11-26). What: once the hub has
   listed build's allowlist (`GET /projects/88268985/job_token_scope/allowlist`), `gitlab_project_job_token_scopes` with

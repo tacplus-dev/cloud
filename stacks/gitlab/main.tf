@@ -110,13 +110,20 @@ module "gitlab" {
     # tacplus-dev/fleet-seatrials#82): its deploy reads release-<repo>/main/record, and release-tacplus/main/record,
     # with its own JOB-TOKEN, which build's job token allowlist admits.
     job_token_readers = ["tacplus-dev/fleet-seatrials"]
-    # Once tacplus-dev/fleet-seatrials#82 is live (until then a triggered pipeline deploys from source, not by digest),
-    # its trigger, whose token main's release-report reads to start seatrials' pipeline after a record moves, scoped to
-    # the protected environment seatrials-trigger, which only that job declares (#117, the hub's decision of
-    # 2026-11-26), rotated every 90 days as build's own: the entry seatrials, its project tacplus-dev/fleet-seatrials,
-    # its description "BUILD_SEATRIALS_TRIGGER_TOKEN of tacplus-dev/build", its rotate_by 90 days after it lands, its
-    # variable_key BUILD_SEATRIALS_TRIGGER_TOKEN and its environment_scope seatrials-trigger.
-    downstream_triggers = {}
+    # Its trigger (#117, the hub's decision of 2026-11-26, worked now under the release cycle of 2026-12-01: it waits on
+    # nothing; until tacplus-dev/fleet-seatrials#82 is live a triggered pipeline deploys from source, which is
+    # harmless): a pipeline trigger of fleet-seatrials, whose token main's release-report reads to start seatrials'
+    # pipeline after a record moves, scoped to the protected environment seatrials-trigger, which only that job
+    # declares, rotated every 90 days as build's own.
+    downstream_triggers = {
+      seatrials = {
+        project           = "tacplus-dev/fleet-seatrials"
+        description       = "BUILD_SEATRIALS_TRIGGER_TOKEN of tacplus-dev/build"
+        rotate_by         = "2027-03-02"
+        variable_key      = "BUILD_SEATRIALS_TRIGGER_TOKEN"
+        environment_scope = "seatrials-trigger"
+      }
+    }
   }
   # The in-cluster runners, every runner this stack registers. The tacplus-ci pools' (shared, build, deploy and cluster),
   # which replaced jody1-328023's on 2026-11-10, were deleted with their pools and manager (#113, Jody 2026-11-25: "make
