@@ -618,11 +618,12 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
 - **fleet-seatrials reads tacplus-dev/build's release records (#117; tacplus-dev/looper#262, fleet-seatrials#82):**
   the gitlab stack's `build.job_token_readers` admits tacplus-dev/fleet-seatrials to build's job token allowlist (one
   `gitlab_project_job_token_scope`, not authoritative: the hub's hand entries stay); no `members` entry, as the triggered
-  pipelines' user, the group bot, is a Reporter of build by inheritance. The module's `build.downstream_triggers` (a
-  trigger of the project it starts, rotated by `rotate_by`, its token build's protected, masked variable scoped to one
-  protected environment, never `*`) is in place, the stack's map empty. Tested with the stack's plan tests and the
-  stub-API plan; not applied yet. **Left:** the stack's `seatrials` entry (`BUILD_SEATRIALS_TRIGGER_TOKEN`, scope
-  `seatrials-trigger`) once fleet-seatrials#82 is live; fleet-seatrials' daily schedule, still the hub's to make, owned
+  pipelines' user, the group bot, is a Reporter of build by inheritance. The stack's `build.downstream_triggers` has
+  one entry, `seatrials`, which creates a trigger on fleet-seatrials. Build's protected, masked variable
+  `BUILD_SEATRIALS_TRIGGER_TOKEN` holds the token and is scoped to the protected environment `seatrials-trigger`.
+  Its `rotate_by` is 2027-03-02. Until fleet-seatrials#82 is live, a triggered pipeline deploys from source.
+  The stack's mock-provider test and stub-API plan cover this configuration. **Left:** the apply and
+  fleet-seatrials' daily schedule, still the hub's to make, owned
   by a member of tacplus-dev (else a `members` entry); the acceptance (a fleet-seatrials job's 200 on
   `release-<repo>/main/record`, `seatrials: pipeline <url> started`) is on GitLab, after the apply.
 - **The Anthropic organization (#34; Jody's option A, 2026-11-10):** the stack `anthropic` owns each llmproxy
