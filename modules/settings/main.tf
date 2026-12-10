@@ -432,7 +432,7 @@ output "reserved_vms" {
 }
 
 # project (#157; tacplus-dev/roadmap decisions/project-looper-2026-12-02.md, Jody 2026-12-02): tac.plus's one machine,
-# the project looper and the hub, which replaced the looper VMs, the merger and both check machines. c4a-standard-32,
+# the project looper and the hub, which replaced the looper VMs, the merger and both check machines. c4a-standard-16,
 # on demand, a 30 GB boot disk and a 300 GB persistent data disk (data_gb, its cache and state), signing as
 # tacplus-merger ("Reuse for now"). Sized to 32 after the C4A quota grant (#161; Jody, 2026-12-06): one local
 # tacplus build took 938 s at load 30-50 on 16 CPUs, 2026-12-07. The cut-over was two changes, so that no apply
@@ -447,7 +447,7 @@ output "reserved_vms" {
 output "project_vm" {
   description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
   value = {
-    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:6be055baf64137c4c057d9499b9e05ca004dfc4ee045541fe7ae0c96f8b1c0ea", key = "tacplus-merger" }
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:6be055baf64137c4c057d9499b9e05ca004dfc4ee045541fe7ae0c96f8b1c0ea", key = "tacplus-merger" }
   }
 }
 

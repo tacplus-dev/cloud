@@ -431,7 +431,7 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
   reading the Go and Maven caches. #134's done-when (both gateways' bytes down tenfold, NAT under $5 a day) is
   measured after those land.
 - **The project machine (#157; decisions/project-looper-2026-12-02.md, Jody 2026-12-02):**
-  a reserved machine of role `project` (`modules/settings`' `project_vm`: c4a-standard-32, on demand, 30 GB boot disk and
+  a reserved machine of role `project` (`modules/settings`' `project_vm`: c4a-standard-16, on demand, 30 GB boot disk and
   a 300 GB persistent data disk `project-data`, signing as `tacplus-merger`), sized after the C4A quota grant (#161):
   one local tacplus build took 938 s at load 30-50 on 16 CPUs (2026-12-07). It replaces the looper VMs, the merger
   and both check machines. It runs `looper-vm project --org tacplus-dev` with the socket (tacplus-dev/looper#373) and

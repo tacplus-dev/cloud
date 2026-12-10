@@ -226,11 +226,11 @@ run "settings" {
     condition     = length(output.reserved_vms) == 0
     error_message = "A check machine or the merger's is back in the settings: the cut-over (#157) removed check-tacplus, check-tacplus-dev and merger."
   }
-  # The project machine (#157): c4a-standard-32 on demand, a 30 GB boot disk and a 300 GB data disk, as tacplus-merger,
+  # The project machine (#157): c4a-standard-16 on demand, a 30 GB boot disk and a 300 GB data disk, as tacplus-merger,
   # its image since the cut-over (its own output, which the ci stack adds to the reserved machines).
   assert {
-    condition     = output.project_vm == { project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:6be055baf64137c4c057d9499b9e05ca004dfc4ee045541fe7ae0c96f8b1c0ea", key = "tacplus-merger" } }
-    error_message = "The project machine is not c4a-standard-32 with 30 GB and a 300 GB data disk, as tacplus-merger, on the looper image the cut-over gave it."
+    condition     = output.project_vm == { project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:6be055baf64137c4c057d9499b9e05ca004dfc4ee045541fe7ae0c96f8b1c0ea", key = "tacplus-merger" } }
+    error_message = "The project machine is not c4a-standard-16 with 30 GB and a 300 GB data disk, as tacplus-merger, on the looper image the cut-over gave it."
   }
 }
 
@@ -1363,7 +1363,7 @@ run "project_vm" {
     looper_vms      = {}
     reserved_vms = {
       merger  = { role = "merger", org = "tacplus-dev", machine_type = "t2a-standard-1", disk_gb = 30, image = "ghcr.io/tacplus-dev/looper@sha256:2222222222222222222222222222222222222222222222222222222222222222", key = "tacplus-merger", app_id = "5971187", installation_id = "186956809" }
-      project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:2222222222222222222222222222222222222222222222222222222222222222", key = "tacplus-merger", app_id = "5971187", installation_id = "186956809" }
+      project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:2222222222222222222222222222222222222222222222222222222222222222", key = "tacplus-merger", app_id = "5971187", installation_id = "186956809" }
     }
   }
   override_resource {
@@ -1379,8 +1379,8 @@ run "project_vm" {
     error_message = "The project machine's VM does not boot its 30 GB disk with its data disk attached as looper-data, kept when the VM goes."
   }
   assert {
-    condition     = google_compute_instance_template.reserved_vm["project"].machine_type == "c4a-standard-32" && google_compute_instance_template.reserved_vm["project"].scheduling[0].provisioning_model == "STANDARD" && !google_compute_instance_template.reserved_vm["project"].scheduling[0].preemptible && length(google_compute_instance_template.reserved_vm["project"].network_interface[0].access_config) == 0 && google_compute_instance_template.reserved_vm["project"].metadata["block-project-ssh-keys"] == "true" && google_compute_instance_template.reserved_vm["project"].tags == toset(["looper-vm"])
-    error_message = "The project machine is not a standard c4a-standard-32, outbound only, with no SSH."
+    condition     = google_compute_instance_template.reserved_vm["project"].machine_type == "c4a-standard-16" && google_compute_instance_template.reserved_vm["project"].scheduling[0].provisioning_model == "STANDARD" && !google_compute_instance_template.reserved_vm["project"].scheduling[0].preemptible && length(google_compute_instance_template.reserved_vm["project"].network_interface[0].access_config) == 0 && google_compute_instance_template.reserved_vm["project"].metadata["block-project-ssh-keys"] == "true" && google_compute_instance_template.reserved_vm["project"].tags == toset(["looper-vm"])
+    error_message = "The project machine is not a standard c4a-standard-16, outbound only, with no SSH."
   }
   assert {
     condition     = [for m in ["looper-role", "looper-repo", "looper-org", "looper-except", "looper-checks", "looper-env"] : google_compute_instance_template.reserved_vm["project"].metadata[m]] == ["project", "", "tacplus-dev", "", "", "LOOPER_KMS_KEYRING=projects/tacplus-ci/locations/us-central1/keyRings/looper\nLOOPER_MERGER_APP_ID=5971187\nLOOPER_MERGER_INSTALLATION_ID=186956809\nLOOPER_MERGER_KEY=tacplus-merger\nLOOPER_ORG=tacplus-dev\nLOOPER_PROJECT_MODEL=claude-opus-5-5"] && google_compute_instance_template.reserved_vm["project"].metadata["user-data"] == google_compute_instance_template.reserved_vm["merger"].metadata["user-data"]
@@ -1454,7 +1454,7 @@ run "project_vm_no_image" {
     github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] }, tacplus-check = { import = false, namespace = false, environments = [] }, tacplus-merger = { import = false, namespace = false, environments = [] } } }
     looper_vms      = {}
     reserved_vms = {
-      project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger", app_id = "5971187", installation_id = "186956809" }
+      project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger", app_id = "5971187", installation_id = "186956809" }
     }
   }
   override_resource {
@@ -1486,7 +1486,7 @@ run "project_vm_no_data_refused" {
     github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] }, tacplus-check = { import = false, namespace = false, environments = [] }, tacplus-merger = { import = false, namespace = false, environments = [] } } }
     looper_vms      = {}
     reserved_vms = {
-      project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, image = "", key = "tacplus-merger" }
+      project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-16", disk_gb = 30, image = "", key = "tacplus-merger" }
     }
   }
   expect_failures = [var.reserved_vms]
@@ -1510,7 +1510,7 @@ run "project_vm_repo_refused" {
     github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] }, tacplus-check = { import = false, namespace = false, environments = [] }, tacplus-merger = { import = false, namespace = false, environments = [] } } }
     looper_vms      = {}
     reserved_vms = {
-      project = { role = "project", repo = "tacplus", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger" }
+      project = { role = "project", repo = "tacplus", machine_type = "c4a-standard-16", disk_gb = 30, data_gb = 300, image = "", key = "tacplus-merger" }
     }
   }
   expect_failures = [var.reserved_vms]
