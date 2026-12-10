@@ -257,6 +257,16 @@ run "dev" {
   # C4A CPUs for the normal pool (3 x 2), the build pool at its maximum plus one node being replaced (4 x 4) and the
   # looper pool at its maximum (2 x 2, #95), 26, asked 32 (a multiple of 8); Hyperdisk Balanced for each of those
   # nodes' disks (9 x 100 GB), 900, asked 1000 (of 500).
+  # The dev NAT grows ports per VM with its connections, as the ci runners' (#166): 64 ports a VM timed out the
+  # looper pool's ghcr.io pulls.
+  assert {
+    condition     = google_compute_router_nat.dev.enable_dynamic_port_allocation && google_compute_router_nat.dev.min_ports_per_vm >= 1024 && google_compute_router_nat.dev.max_ports_per_vm >= 16384
+    error_message = "The dev NAT does not allocate ports dynamically, from at least 1024 up to 16384 a VM (#166)."
+  }
+  assert {
+    condition     = google_compute_router_nat.dev.log_config[0].enable && google_compute_router_nat.dev.log_config[0].filter == "ERRORS_ONLY"
+    error_message = "The dev NAT does not log its errors (#166)."
+  }
   assert {
     condition     = google_cloud_quotas_quota_preference.pools["c4a_cpus"].parent == "projects/tacplus-dev" && google_cloud_quotas_quota_preference.pools["c4a_cpus"].service == "compute.googleapis.com" && google_cloud_quotas_quota_preference.pools["c4a_cpus"].quota_id == "CPUS-PER-VM-FAMILY-per-project-region" && google_cloud_quotas_quota_preference.pools["c4a_cpus"].dimensions == tomap({ region = "us-central1", vm_family = "C4A" }) && google_cloud_quotas_quota_preference.pools["c4a_cpus"].quota_config[0].preferred_value == "32"
     error_message = "The C4A CPU quota preference is not 32 in us-central1 (the pools' 26 rounded up to 8)."

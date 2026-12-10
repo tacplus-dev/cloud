@@ -621,7 +621,7 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
   pipelines' user, the group bot, is a Reporter of build by inheritance. The stack's `build.downstream_triggers` has
   one entry, `seatrials`, which creates a trigger on fleet-seatrials. Build's protected, masked variable
   `BUILD_SEATRIALS_TRIGGER_TOKEN` holds the token and is scoped to the protected environment `seatrials-trigger`.
-  Its `rotate_by` is 2027-03-02. Until fleet-seatrials#82 is live, a triggered pipeline deploys from source.
+  Its `rotate_by` is 2027-03-10. Until fleet-seatrials#82 is live, a triggered pipeline deploys from source.
   The stack's mock-provider test and stub-API plan cover this configuration. **Left:** the apply and
   fleet-seatrials' daily schedule, still the hub's to make, owned
   by a member of tacplus-dev (else a `members` entry); the acceptance (a fleet-seatrials job's 200 on

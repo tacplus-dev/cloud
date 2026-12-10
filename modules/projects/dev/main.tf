@@ -113,6 +113,19 @@ resource "google_compute_router_nat" "dev" {
   router                             = google_compute_router.dev.name
   nat_ip_allocate_option             = "AUTO_ONLY"
   source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
+  # Ports per VM grow with its connections, as the ci project's runners' NAT (2026-11-11): NAT's default of 64 ports a
+  # VM runs out on a node whose CI job pods pull and fetch at once. On 2026-12-10 fresh looper-pool nodes timed out
+  # reaching ghcr.io (140.82.113.33/.34:443) on every fleet-seatrials tools job (#166), the ci runners' 11-11 symptom.
+  # Dynamic allocation from 1024 up to 16384 a VM.
+  enable_dynamic_port_allocation      = true
+  enable_endpoint_independent_mapping = false
+  min_ports_per_vm                    = 1024
+  max_ports_per_vm                    = 16384
+  # A connection NAT drops (no port left, an allocation failed) is logged, errors only: a failed pull leaves a record.
+  log_config {
+    enable = true
+    filter = "ERRORS_ONLY"
+  }
 }
 
 # The nodes' account: write logs and metrics, nothing else.
