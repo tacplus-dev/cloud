@@ -229,7 +229,7 @@ run "settings" {
   # The project machine (#157): c4a-standard-32 on demand, a 30 GB boot disk and a 300 GB data disk, as tacplus-merger,
   # its image since the cut-over (its own output, which the ci stack adds to the reserved machines).
   assert {
-    condition     = output.project_vm == { project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7", key = "tacplus-merger" } }
+    condition     = output.project_vm == { project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:6be055baf64137c4c057d9499b9e05ca004dfc4ee045541fe7ae0c96f8b1c0ea", key = "tacplus-merger" } }
     error_message = "The project machine is not c4a-standard-32 with 30 GB and a 300 GB data disk, as tacplus-merger, on the looper image the cut-over gave it."
   }
 }

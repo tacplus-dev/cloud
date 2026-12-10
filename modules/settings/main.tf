@@ -442,11 +442,12 @@ output "reserved_vms" {
 # Jody's "we need to get everything back online and going": the looper image main-1358490, which has looper-vm project
 # and looper-vm hub, tacplus-dev/looper#373 and #376). Updated to main-9432d82 (Jody 2026-12-06): it adds the
 # Codex CLI in the image (tacplus-dev/looper#388) and lets the hub answer Remote Control's one-time consent (#391). Updated to
-# main-0556822 (2026-12-08): the scanner classifies CI-tooling Dockerfiles (tacplus#1238, looper#398).
+# main-0556822 (2026-12-08): the scanner classifies CI-tooling Dockerfiles (tacplus#1238, looper#398). Updated to
+# main-8d027bd (2026-12-09): the supervisor's first slice: HOLD, the 15-minute progress check, heartbeat, alerts (tacplus-dev/looper#400, PR #401).
 output "project_vm" {
   description = "The project machine (#157), a reserved machine of role project that the ci stack adds to reserved_vms: its fields as theirs, and data_gb, its persistent data disk in GB."
   value = {
-    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7", key = "tacplus-merger" }
+    project = { role = "project", org = "tacplus-dev", machine_type = "c4a-standard-32", disk_gb = 30, data_gb = 300, image = "ghcr.io/tacplus-dev/looper@sha256:6be055baf64137c4c057d9499b9e05ca004dfc4ee045541fe7ae0c96f8b1c0ea", key = "tacplus-merger" }
   }
 }
 
