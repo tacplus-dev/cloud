@@ -126,3 +126,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 
 - 2026-12-09: The project machine's looper-env sets LOOPER_PROJECT_MODEL=claude-opus-5-5: the project looper's sessions run on Opus, not looper-vm's high default (Jody, tacplus-dev/tacplus#1169).
 - 2026-12-10: The dev NAT allocates ports dynamically (1024 to 16384 a VM) and logs its errors, as the ci runners' NAT since 2026-11-11: fresh looper-pool nodes timed out reaching ghcr.io on the default 64 ports a VM (#166).
+- 2026-12-10 #170: The project machine's hourly retention: stale, unused land directories, and the Go build cache by age only while under 40 GB free.

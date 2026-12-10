@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Jody Scott
+# SPDX-License-Identifier: Apache-2.0
+#
+# A stub df -Pk: the next available KB in df-avail-kb, repeating its last line.
+[ "$#" = 2 ] && [ "$1" = -Pk ] || exit 1
+file=$STUB_LOOPER_VM/df-avail-kb
+mapfile -t values < "$file" || exit 1
+[ "${#values[@]}" -gt 0 ] || exit 1
+if [ "${#values[@]}" -gt 1 ]; then printf '%s\n' "${values[@]:1}" > "$file"; fi
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo "looper-data 104857600 $((104857600 - values[0])) ${values[0]} 50% $2"

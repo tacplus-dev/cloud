@@ -48,6 +48,8 @@
 #                       too, its answer logged, and left while it checks; when needed says its check is down, lost, or
 #                       none started in LOOPER_VM_STALL, its VM is restarted (#153). What it cannot read, it says, and
 #                       starts nothing.
+#   looper-vm.sh retain The hourly pass on the project machine's data disk (#170): removes old, unused land directories
+#                       and, while space is short, the oldest entries in the Go build cache.
 #   looper-vm.sh stop   ExecStop: a stop asked of the unit (a spot preemption's shutdown, about 30 s): marks it, so
 #                       that the container's exit is not taken for idle, and gives the container 25 s after its SIGTERM
 #                       to push its checkpoints (TimeoutStopSec=30).
@@ -685,11 +687,133 @@ orchestrate() {
   done
 }
 
+# retain_proc_builds: the build names in use, one per line. Read the host's process table once for the whole pass:
+# a path under the cache, or under the data disk's cache directory it is bind-mounted from (the same files).
+# A process or an fd can vanish during the scan. Failure to list the process table itself keeps all builds.
+retain_proc_builds() {
+  local proc=$root/proc pids pid
+  [[ -d $proc && -x $proc ]] || return 1
+  pids=$(find -H "$proc" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n') || return 1
+  while IFS= read -r pid; do
+    [[ $pid =~ ^[0-9]+$ ]] || continue
+    pid=$proc/$pid
+    find "$pid/cwd" "$pid/root" "$pid/exe" "$pid/fd" -maxdepth 1 -type l -printf '%l\n' 2>/dev/null
+    [ ! -r "$pid/maps" ] || awk '$6 ~ /^\// {print substr($0, index($0, "/"))}' "$pid/maps" 2>/dev/null
+    [ ! -r "$pid/mountinfo" ] || awk '{print $5}' "$pid/mountinfo" 2>/dev/null
+  done <<< "$pids" | awk -v builds="${cache#"$root"}/builds/" -v disk="${disk#"$root"}/cache/builds/" '
+    index($0, builds) == 1 || index($0, disk) == 1 {
+      name = index($0, builds) == 1 ? substr($0, length(builds) + 1) : substr($0, length(disk) + 1)
+      sub(/\/.*/, "", name)
+      if (!seen[name]++) print name
+    }'
+}
+
+# retain_builds: only looper's mktemp directories, with nothing recently written and no process, mount or running
+# container using them. The containers see the cache at its host path too, without the tests' scratch root.
+retain_builds() (
+  local min=${LOOPER_RETAIN_BUILD_MIN:-1440} re='^[A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9]{6}$'
+  local processes ids containers='' d name host_d disk_d recent reason kb total=0
+  local -a running=()
+  [ -d "$cache/builds" ] || return 0
+  if ! cd -P "$cache/builds" || [ "$PWD" != "$cache/builds" ]; then log "retain: cannot enter builds at its own path: kept"; return 0; fi
+  [[ $min =~ ^[0-9]+$ ]] || { log "retain: invalid LOOPER_RETAIN_BUILD_MIN [$min]: builds kept"; return 0; }
+  processes=$(retain_proc_builds) || { log "retain: cannot list processes: builds kept"; return 0; }
+  ids=$(docker ps -q) || { log "retain: docker ps failed: builds kept"; return 0; }
+  if [ -n "$ids" ]; then
+    mapfile -t running <<< "$ids"
+    containers=$(docker inspect --format '{{.Config.WorkingDir}}{{range .Mounts}} {{.Source}}{{end}}' "${running[@]}") ||
+      { log "retain: docker inspect failed: builds kept"; return 0; }
+  fi
+  containers=" ${containers//$'\n'/ } "
+  for d in ./*; do
+    [ -e "$d" ] || [ -L "$d" ] || continue
+    name=${d##*/} host_d=${cache#"$root"}/builds/${d##*/} disk_d=${disk#"$root"}/cache/builds/${d##*/}
+    if [ -L "$d" ] || [ ! -d "$d" ] || [[ ! $name =~ $re ]]; then reason="no land directory"
+    elif grep -qxF -- "$name" <<< "$processes"; then reason="in use by a process or mount"
+    elif [[ $containers == *" $host_d "* || $containers == *" $host_d/"* || $containers == *" $disk_d "* || $containers == *" $disk_d/"* ]]; then reason="in use by a container"
+    elif ! recent=$(find "$d" -xdev -mmin "-$min" -print -quit); then reason="cannot check age"
+    elif [ -n "$recent" ]; then reason="recently modified"
+    elif ! kb=$(du -sxk -- "$d"); then reason="cannot read size"
+    else
+      kb=${kb%%[[:space:]]*}
+      if rm -rf --one-file-system -- "$d"; then
+        total=$((total + kb))
+        log "retain: builds/$name removed: $((kb / 1024)) MB"
+      else
+        log "retain: builds/$name could not all be removed"
+      fi
+      continue
+    fi
+    log "retain: builds/$name kept: $reason"
+  done
+  log "retain: builds reclaimed $((total / 1024)) MB"
+)
+
+# Available KB on the cache's filesystem. An unreadable df gives no number to trim by.
+retain_free() {
+  df -Pk "$cache" | awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print $4; ok=1} END {exit !ok}'
+}
+
+# retain_go: while the disk is short of space, trim the Go build cache one age at a time, checking df after each.
+# Go bumps an entry's mtime on use and rebuilds on a miss. Its module downloads are kept.
+retain_go() (
+  local threshold=$1 free
+  local gocache=$cache/deps/go/build days=${LOOPER_RETAIN_GO_DAYS-'4 3 2'} n minutes dir before
+  local day='0*[1-9][0-9]*'
+  local -a steps buckets=()
+  free=$(retain_free) || { log "retain: cannot read df: Go trim skipped"; return 0; }
+  [ "$((free / 1048576))" -lt "$threshold" ] || return 0
+  if [[ ! $days =~ ^[[:blank:]]*$day([[:blank:]]+$day)*[[:blank:]]*$ ]]; then
+    log "retain: invalid LOOPER_RETAIN_GO_DAYS [$days]: Go trim skipped"
+    return 0
+  fi
+  read -ra steps <<< "$days"
+  [ -d "$gocache" ] || return 0
+  if ! cd -P "$gocache" || [ "$PWD" != "$gocache" ]; then log "retain: cannot enter GOCACHE at its own path: Go trim skipped"; return 0; fi
+  for dir in ./[0-9a-f][0-9a-f]; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] && buckets+=("$dir")
+  done
+  [ "${#buckets[@]}" -gt 0 ] || return 0
+  for n in "${steps[@]}"; do
+    before=$free
+    minutes=$(awk -v days="$n" 'BEGIN {printf "%.0f", days * 1440}')
+    find "${buckets[@]}" -mindepth 1 -maxdepth 1 -type f -mmin "+$minutes" -delete || log "retain: Go entries older than $n days could not all be trimmed"
+    free=$(retain_free) || { log "retain: cannot read df after $n days: Go trim stopped"; return 0; }
+    log "retain: Go entries older than $n days: $(((free - before) / 1024)) MB freed, $((free / 1048576)) GB free"
+    [ "$((free / 1048576))" -lt "$threshold" ] || break
+  done
+)
+
+# retain: the project machine's hourly pass (#170), only on its mounted cache and one at a time.
+retain() {
+  local LC_ALL=C role free threshold=${LOOPER_RETAIN_FREE_GB:-40}
+  role=$(metadata looper-role)
+  [ "$role" = project ] || { log "retain: not the project machine: skipped"; return 0; }
+  mountpoint -q "$cache" || { log "retain: cache is not mounted: skipped"; return 0; }
+  if ! mkdir -p "$state" || ! exec 9> "$state/retain.lock" || ! flock -n 9; then log "retain: cannot take retain.lock: skipped"; return 0; fi
+  if free=$(retain_free); then log "retain: before: $((free / 1048576)) GB free"; else log "retain: before: cannot read df"; fi
+  retain_builds
+  if [[ $threshold =~ ^[0-9]+$ ]]; then retain_go "$threshold"
+  else log "retain: invalid LOOPER_RETAIN_FREE_GB [$threshold]: Go trim skipped"
+  fi
+  if free=$(retain_free); then
+    log "retain: after: $((free / 1048576)) GB free"
+    if [[ $threshold =~ ^[0-9]+$ ]] && [ "$((free / 1048576))" -lt "$threshold" ]; then
+      log "retain: still under $threshold GB free: $((free / 1048576)) GB available"
+    fi
+  else
+    log "retain: after: cannot read df"
+  fi
+  return 0
+}
+
+if [[ ${1:-} == retain && $# != 1 ]]; then echo "usage: looper-vm.sh retain" >&2; exit 2; fi
 case ${1:-} in
   run) run ;;
   hub) run hub ;;
   stop) stop ;;
   post) post ;;
   kick) kick ;;
-  *) echo "usage: looper-vm.sh run|hub|stop|post|kick" >&2; exit 2 ;;
+  retain) retain ;;
+  *) echo "usage: looper-vm.sh run|hub|stop|post|kick|retain" >&2; exit 2 ;;
 esac

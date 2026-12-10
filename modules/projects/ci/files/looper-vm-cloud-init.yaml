@@ -9,7 +9,7 @@
 # The unit: an idle exit (0) is not started again, and its ExecStopPost sizes the group to 0; a failure is, after 30
 # s; a stop (a spot preemption's shutdown) gives the container 25 s after its SIGTERM, inside TimeoutStopSec.
 # The hub's unit (#157) runs the hub on the project machine alone: elsewhere its script exits 0 at once, and the unit
-# stops there.
+# stops there. An hourly timer trims old builds and the Go build cache on the project machine's data disk (#170).
 write_files:
   - path: /etc/looper-vm/looper-vm.sh
     permissions: "0644"
@@ -47,7 +47,30 @@ write_files:
       ExecStart=/bin/bash /etc/looper-vm/looper-vm.sh hub
       Restart=on-failure
       RestartSec=30
+  - path: /etc/systemd/system/looper-retain.service
+    permissions: "0644"
+    owner: root
+    content: |
+      [Unit]
+      Description=Retain the project machine's build cache (tacplus-dev/cloud #170)
+
+      [Service]
+      Type=oneshot
+      ExecStart=/bin/bash /etc/looper-vm/looper-vm.sh retain
+      Nice=10
+      IOSchedulingClass=idle
+  - path: /etc/systemd/system/looper-retain.timer
+    permissions: "0644"
+    owner: root
+    content: |
+      [Unit]
+      Description=Hourly maintenance of the project machine's build cache
+
+      [Timer]
+      OnBootSec=15min
+      OnUnitActiveSec=1h
 runcmd:
   - systemctl daemon-reload
   - systemctl start --no-block looper-vm.service
   - systemctl start --no-block looper-hub.service
+  - systemctl start --no-block looper-retain.timer

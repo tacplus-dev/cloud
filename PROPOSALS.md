@@ -961,3 +961,12 @@ the looper then marks it `promoted` or `declined` here with the date.
   restarted Docker alone (the journal: `looper-vm.service` and `looper-hub.service` not restarted with it), and that
   the boot disk's use fell from 93%. Why: the restart is seconds, but each boot pays it, and the job mode's effect on
   the units that `Requires=docker.service` is read from systemd's documentation, not seen on COS.
+- **A land's directory removed when its looper starts, not only when it ends** (project looper, #170, 2026-12-10).
+  What: in tacplus-dev/looper's `looper-vm project` start, remove each `builds/<repo>-XXXXXX` that no running container
+  uses (no build of the restarted container survives it; a sibling build container might). Why: `looper-vm build`
+  removes its directory in its EXIT trap alone, so a land killed by SIGKILL (a VM replacement, the container's 25 s
+  stop, a full disk) leaves it: 8 of them, 33+ GB, on 2026-12-10. `files/looper-vm.sh retain` (#170) is the backstop.
+- **The project machine's stop gives the looper its own grace** (project looper, #170). What: `looper-vm.sh stop`'s
+  `docker stop -t 25` and the unit's `TimeoutStopSec=30` sized for `looper-vm project`'s `LOOPER_VM_STOP_GRACE` (60 s
+  there), on the project role alone. Why: the parent's orderly stop (lands and children signalled, checkpoint written)
+  is cut at 25 s by SIGKILL, which is how land directories are orphaned.

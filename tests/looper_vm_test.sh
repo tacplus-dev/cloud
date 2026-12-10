@@ -24,7 +24,8 @@
 # still needed, is started again after a backoff. A check machine that fails five times in a row stops. The project
 # machine's data disk is mounted at its own directory, its cache bind-mounted at the cache and its docker Docker's data
 # root (switched once a boot, the boot disk's old root emptied); its old layout moved into cache once, nothing deleted;
-# no other machine's path changes. Needs bash and coreutils' timeout.
+# no other machine's path changes. Retention checks the project disk's old land directories against a scratch process
+# table and running containers, and trims the Go build cache in age order only while space is short. Needs bash and coreutils' timeout.
 #
 #   tests/looper_vm_test.sh
 set -uo pipefail
@@ -46,12 +47,13 @@ world() {
   printf %s tacplus > "$stub/attributes/looper-repo"
   printf %s "$1" > "$stub/attributes/looper-image"
   printf %s "$group" > "$stub/attributes/looper-group"
+  echo 52428800 > "$stub/df-avail-kb"
   : > "$stub/calls"; : > "$stub/docker"; : > "$stub/systemctl"; : > "$stub/mount"; : > "$stub/iptables"
 }
 # looper ARG: the script, as the unit runs it; its status in $rc.
 looper() {
   PATH=$here/tests/stub/looper-vm:$PATH STUB_LOOPER_VM=$stub LOOPER_VM_ROOT=$root LOOPER_VM_SCRIPT=$script LOOPER_VM_POLL=0 LOOPER_VM_KICK=3600 LOOPER_VM_WATCH=0 \
-    timeout 60 bash "$script" "$1" >> "$work/out" 2>&1
+    timeout 60 bash "$script" "$@" >> "$work/out" 2>&1
   rc=$?
 }
 # The rule that keeps the build containers (Docker's bridge, forwarded through DOCKER-USER) off the metadata server:
@@ -346,7 +348,7 @@ project_world() {
   world "$image"
   printf '' > "$stub/attributes/looper-repo"; printf %s tacplus-dev > "$stub/attributes/looper-org"; printf %s project > "$stub/attributes/looper-role"
   printf '%s\n' LOOPER_MERGER_KEY=tacplus-merger LOOPER_ORG=tacplus-dev > "$stub/attributes/looper-env"
-  mkdir -p "${data%/*}" && : > "$data"
+  mkdir -p "${data%/*}" "$root/proc" && : > "$data"
 }
 project_world
 looper run
@@ -670,6 +672,207 @@ for bad in 'looper-go-proxy https://us-central1-maven.pkg.dev/tacplus-ci/go' 'lo
   [ "$rc" = 0 ] && ! grep -qE 'LOOPER_(GOPROXY|MAVEN_MIRROR|PACKAGE_READER)' "$stub/docker" && grep -qF "${bad%% *} [${bad#* }] is no " "$work/out" &&
     ok "a ${bad%% *} [${bad#* }] is left out, said" || fail "a bad ${bad%% *} [${bad#* }]: $(cat "$stub/docker")"
 done
+
+# The project's retention timer (#170). The disk, process table and containers are all this world's.
+cache=$root/var/lib/looper-cache builds=$cache/builds gocache=$cache/deps/go/build
+host_builds=/var/lib/looper-cache/builds
+retain_world() {
+  project_world
+  mkdir -p "$builds"
+  echo "$cache" > "$stub/mounted"
+}
+# land NAME: an old mktemp directory and its contents (including the directory's own mtime).
+land() {
+  mkdir -p "$builds/$1/src"
+  echo build > "$builds/$1/src/file"
+  find "$builds/$1" -exec touch -h -d '3 days ago' {} +
+}
+# Keep this pass's log for its assertions, alongside the full test output.
+retain_run() {
+  local start
+  start=$(wc -l < "$work/out")
+  looper retain
+  tail -n "+$((start + 1))" "$work/out" > "$work/retain-log"
+}
+out=$work/retain-log
+retain_world
+land repo-abc123
+echo check > "$stub/attributes/looper-role"
+retain_run
+[ "$rc" = 0 ] && [ -f "$builds/repo-abc123/src/file" ] && [ ! -e "$root/run" ] && [ ! -s "$stub/mount" ] &&
+  grep -q 'not the project machine' "$out" && ok "retain skips other machines" || fail "retain on a check machine"
+
+retain_world
+land repo-abc123
+rm "$stub/mounted"
+retain_run
+[ "$rc" = 0 ] && [ -f "$builds/repo-abc123/src/file" ] && [ ! -e "$root/run" ] &&
+  grep -q 'cache is not mounted' "$out" && ok "retain skips an unmounted cache" || fail "retain without the disk"
+
+retain_world
+land repo-abc123
+dd if=/dev/zero of="$builds/repo-abc123/src/file" bs=1M count=2 status=none
+touch -d '3 days ago' "$builds/repo-abc123/src/file"
+kb=$(du -sxk "$builds/repo-abc123" | cut -f1)
+printf '%s\n' 40894464 42991616 > "$stub/df-avail-kb"
+retain_run
+[ "$rc" = 0 ] && [ ! -e "$builds/repo-abc123" ] &&
+  grep -qF "retain: builds/repo-abc123 removed: $((kb / 1024)) MB" "$out" && grep -qF "builds reclaimed $((kb / 1024)) MB" "$out" &&
+  grep -qF 'before: 39 GB free' "$out" && grep -qF 'after: 41 GB free' "$out" &&
+  ok "retain removes an unused old land directory and logs its size and disk space" || fail "old land directory: $(cat "$out")"
+
+retain_world
+land repo-abc123
+touch -d '1 hour ago' "$builds/repo-abc123/src/file"
+retain_run
+[ -f "$builds/repo-abc123/src/file" ] && grep -q 'kept: recently modified' "$out" &&
+  ok "a recent write under an old directory keeps the build" || fail "recent land file"
+LOOPER_RETAIN_BUILD_MIN=30 retain_run
+[ ! -e "$builds/repo-abc123" ] && ok "retain uses the configured build age" || fail "configured build age"
+
+retain_world
+mkdir -p "$root/proc/42/fd"
+for ref in cwd root exe fd maps mountinfo; do land "$ref-abc123"; done
+ln -s "$host_builds/cwd-abc123" "$root/proc/42/cwd"
+ln -s "$host_builds/root-abc123" "$root/proc/42/root"
+ln -s "$host_builds/exe-abc123/src/bin" "$root/proc/42/exe"
+ln -s "$host_builds/fd-abc123/src/open file" "$root/proc/42/fd/7"
+echo "4000-5000 r-xp 00000000 08:01 123 $host_builds/maps-abc123/src/mapped file" > "$root/proc/42/maps"
+echo "27 21 0:42 / $host_builds/mountinfo-abc123/merged rw - overlay overlay rw" > "$root/proc/42/mountinfo"
+land prefix-abc123
+ln -s "$host_builds/prefix-abc1234" "$root/proc/42/fd/8"
+retain_run
+for ref in cwd root exe fd maps mountinfo; do
+  [ -f "$builds/$ref-abc123/src/file" ] && grep -qF "builds/$ref-abc123 kept: in use" "$out" &&
+    ok "a process's $ref keeps the build" || fail "retain missed $ref"
+done
+[ ! -e "$builds/prefix-abc123" ] && ok "a process using a sibling with a longer name leaves the build eligible" || fail "process path boundary"
+
+retain_world
+mkdir -p "$root/proc/43"
+land disk-abc123
+ln -s "/mnt/disks/looper-data/cache/builds/disk-abc123/src" "$root/proc/43/cwd"
+land diskwork-abc123
+echo c1 > "$stub/ps"
+echo "/mnt/disks/looper-data/cache/builds/diskwork-abc123/src" > "$stub/inspect"
+retain_run
+[ -f "$builds/disk-abc123/src/file" ] && grep -qF "builds/disk-abc123 kept: in use by a process" "$out" &&
+  [ -f "$builds/diskwork-abc123/src/file" ] && grep -qF "builds/diskwork-abc123 kept: in use by a container" "$out" &&
+  ok "a process or container using the build by the data disk's own path keeps it" || fail "retain missed the data disk's path: $(cat "$out")"
+
+retain_world
+land work-abc123
+land mount-abc123
+printf '%s\n' c1 c2 > "$stub/ps"
+printf '%s\n' "$host_builds/work-abc123/src /elsewhere" "/work $host_builds/mount-abc123/src" > "$stub/inspect"
+retain_run
+for ref in work mount; do
+  [ -f "$builds/$ref-abc123/src/file" ] && grep -qF "builds/$ref-abc123 kept: in use by a container" "$out" &&
+    ok "a running container's $ref directory keeps the build" || fail "retain missed container $ref"
+done
+grep -qxF "docker inspect --format {{.Config.WorkingDir}}{{range .Mounts}} {{.Source}}{{end}} c1 c2" "$stub/docker" &&
+  ok "retain inspects the working directories and mount sources of all running containers" || fail "retain docker inspect arguments"
+
+for unavailable in 'docker ps' 'docker inspect' proc; do
+  retain_world
+  land repo-abc123
+  land other-def456
+  case $unavailable in
+    'docker ps') touch "$stub/docker-ps-fails"; reason='docker ps failed' ;;
+    'docker inspect') echo c1 > "$stub/ps"; reason='docker inspect failed' ;;
+    proc) rmdir "$root/proc"; reason='cannot list processes' ;;
+  esac
+  retain_run
+  [ "$rc" = 0 ] && [ -f "$builds/repo-abc123/src/file" ] && [ -f "$builds/other-def456/src/file" ] &&
+    [ "$(grep -cF "$reason: builds kept" "$out")" = 1 ] &&
+    ok "retain keeps all builds when $unavailable is unavailable and says so once" || fail "retain without $unavailable"
+done
+
+retain_world
+land other
+mkdir -p "$root/elsewhere"
+touch -d '3 days ago' "$root/elsewhere"
+ln -s "$root/elsewhere" "$builds/link-abc123"
+retain_run
+[ -f "$builds/other/src/file" ] && ok "retain keeps directories outside the land name pattern" || fail "retain removed a non-land name"
+[ -L "$builds/link-abc123" ] && [ -d "$root/elsewhere" ] && ok "retain keeps symlinks and their targets" || fail "retain followed a symlink"
+
+retain_world
+land repo-abc123
+mkdir -p "$root/run/looper-vm"
+exec 8> "$root/run/looper-vm/retain.lock"
+flock -n 8 && retain_run 8>&-
+[ "$rc" = 0 ] && [ -f "$builds/repo-abc123/src/file" ] && grep -qF 'cannot take retain.lock' "$out" &&
+  ok "a held lock skips the whole retention pass" || fail "retain lock"
+exec 8>&-
+
+# A file just older than each cutoff, and old files outside the cache's two-hex-digit directories.
+go_world() {
+  retain_world
+  mkdir -p "$gocache/0a" "$gocache/ff" "$gocache/fuzz" "$cache/deps/go/mod"
+  local n
+  for n in 1 2 3 4; do touch -d "$n days ago 2 hours ago" "$gocache/0a/day$n"; done
+  touch "$gocache/ff/today"
+  touch -d '10 days ago' "$gocache/trim.txt" "$gocache/README" "$gocache/testexpand.txt" "$gocache/fuzz/entry" "$cache/deps/go/mod/module"
+  ln -s "$cache/deps/go/mod" "$gocache/ab"
+  touch -d '10 days ago' "$gocache/ee"
+}
+go_world
+retain_run
+[ "$rc" = 0 ] && [ -f "$gocache/0a/day4" ] && ! grep -q 'Go entries' "$out" &&
+  ok "enough free space leaves even old Go entries alone" || fail "Go trim with space"
+
+go_world
+printf '%s\n' 10485760 10485760 41943040 > "$stub/df-avail-kb"
+retain_run
+[ "$rc" = 0 ] && [ ! -e "$gocache/0a/day4" ] && [ -f "$gocache/0a/day3" ] && [ -f "$gocache/0a/day2" ] &&
+  grep -q 'older than 4 days: 30720 MB freed, 40 GB free' "$out" && [ "$(grep -c 'Go entries' "$out")" = 1 ] &&
+  ok "Go trimming stops after four-day entries bring free space to the threshold" || fail "Go trim stop: $(cat "$out")"
+
+go_world
+echo 10485760 > "$stub/df-avail-kb"
+retain_run
+[ "$rc" = 0 ] && [ ! -e "$gocache/0a/day4" ] && [ ! -e "$gocache/0a/day3" ] && [ ! -e "$gocache/0a/day2" ] &&
+  [ -f "$gocache/0a/day1" ] && [ -f "$gocache/ff/today" ] && grep -qF 'still under 40 GB free: 10 GB available' "$out" &&
+  [ "$(sed -n 's/.*Go entries older than \([0-9]*\) days:.*/\1/p' "$out" | paste -sd ' ')" = '4 3 2' ] &&
+  ok "continued disk pressure trims four-, three- and two-day entries in order" || fail "Go trim steps: $(cat "$out")"
+[ -f "$cache/deps/go/mod/module" ] && [ -L "$gocache/ab" ] && ok "Go module downloads survive the trim" || fail "Go module downloads"
+[ -f "$gocache/trim.txt" ] && [ -f "$gocache/README" ] && [ -f "$gocache/testexpand.txt" ] && [ -f "$gocache/fuzz/entry" ] && [ -f "$gocache/ee" ] &&
+  ok "Go trimming leaves top-level files and the fuzz cache alone" || fail "Go cache layout"
+
+go_world
+echo 10485760 > "$stub/df-avail-kb"
+LOOPER_RETAIN_FREE_GB=9 retain_run
+[ -f "$gocache/0a/day4" ] && ok "retain uses the configured free-space threshold" || fail "configured threshold"
+LOOPER_RETAIN_GO_DAYS='03' retain_run
+[ ! -e "$gocache/0a/day3" ] && [ -f "$gocache/0a/day2" ] && ok "retain uses the configured Go age" || fail "configured Go age"
+
+go_world
+echo 10485760 > "$stub/df-avail-kb"
+mv "$gocache" "$cache/deps/go/mod/redirected"
+ln -s mod/redirected "$gocache"
+retain_run
+[ -f "$gocache/0a/day4" ] && ok "a redirected Go cache leaves files outside the build cache alone" || fail "redirected Go cache"
+
+retain_world
+land repo-abc123
+looper retain extra
+[ "$rc" = 2 ] && [ -d "$builds/repo-abc123" ] && ok "retain rejects extra arguments before cleanup" || fail "retain arguments"
+
+for days in 0 x '4 x'; do
+  go_world
+  echo 10485760 > "$stub/df-avail-kb"
+  LOOPER_RETAIN_GO_DAYS="$days" retain_run
+  [ "$rc" = 0 ] && [ -f "$gocache/0a/day4" ] && grep -qF "invalid LOOPER_RETAIN_GO_DAYS [$days]: Go trim skipped" "$out" &&
+    ok "an invalid Go age list [$days] skips the trim" || fail "invalid Go age [$days]"
+done
+
+init=${script%/*}/looper-vm-cloud-init.yaml
+grep -qF 'path: /etc/systemd/system/looper-retain.service' "$init" && grep -qF 'Type=oneshot' "$init" &&
+  grep -qF 'ExecStart=/bin/bash /etc/looper-vm/looper-vm.sh retain' "$init" && grep -qF 'Nice=10' "$init" && grep -qF 'IOSchedulingClass=idle' "$init" &&
+  grep -qF 'path: /etc/systemd/system/looper-retain.timer' "$init" && grep -qF 'OnBootSec=15min' "$init" &&
+  grep -qF 'OnUnitActiveSec=1h' "$init" && grep -qF 'systemctl start --no-block looper-retain.timer' "$init" &&
+  ok "cloud-init starts the hourly retention timer and writes its oneshot service" || fail "cloud-init retain units"
 
 [ "$failed" = 0 ] || { echo "--- output"; cat "$work/out"; }
 exit "$failed"

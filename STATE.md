@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by the project looper (docker-data-root child).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-10 by the project looper (cloud-170 child).
 
 - The project looper's parent reads `project-gitlab-token` in tacplus-ci (a GitLab `read_api` token of tacplus-dev, for the private pipelines' results); the protected main pipeline copies the masked GitLab variable `PROJECT_GITLAB_TOKEN` into a new version only on change (looper#373). No version yet: Jody sets the variable. No value enters OpenTofu state.
 
@@ -448,6 +448,13 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-06 by th
   `project/docker-data-root`; not yet seen on COS). Not seen live: the data disk's
   mount on COS, a replacement keeping it, Remote Control unattended. Tested with the ci stack's plan tests (the
   settings' cut-over quota), `tests/looper_vm_test.sh` and `tests/policy_test.sh`.
+- **The project machine's data-disk retention (#170; branch `project/cloud-170`, not applied):** `looper-retain.timer`
+  (15 min after boot, then hourly) runs `files/looper-vm.sh retain` as root on the project machine alone, its cache
+  mounted, one pass at a time: it removes `builds/<repo>-XXXXXX` land directories with nothing written in 24 h and no
+  process (cwd, root, exe, fd, maps, mountinfo), mount or running container (working dir, mount source) using them,
+  keeping all when it cannot tell; and only while under 40 GB free, Go build-cache entries (`deps/go/build/??/`)
+  untouched for 4, then 3, then 2 days, never module downloads. It logs sizes and df before and after. Its rollout
+  changes the template, so the project machine is replaced (data disk kept). Not seen live.
 - **The crates.io proxy, off the NAT (#136; Jody, 2026-11-30: "for Rust, we just run our own"):** in `tacplus-ci` and
   `tacplus-dev` a Cloud Run service `crates` (`modules/crates-cache`) of the official nginx image by digest
   (`nginx:1.31.10-alpine`, `modules/settings` `crates_cache`), a Cargo sparse registry: the index passed to

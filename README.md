@@ -1394,6 +1394,14 @@ boot disk on 2026-12-06. COS's `/etc` is a tmpfs, so Docker starts each boot on 
 any container, adds `--data-root` to `DOCKER_OPTS` in `/etc/default/docker`, restarts Docker alone, and empties the old
 root on the boot disk; if that fails, Docker stays on the boot disk and the machine starts as before. The disk's old
 layout (its root the cache) is moved into `cache` at the first boot that finds none, entry by entry, nothing deleted.
+Its retention (#170): `looper-retain.timer`, 15 minutes after boot then hourly, runs `files/looper-vm.sh retain` as root
+on the project machine alone, once its cache is mounted and one pass at a time. It removes a land's `builds/<repo>-XXXXXX`
+(a land killed mid-way leaves its own) only once nothing under it was written for 24 hours and no process (cwd, root,
+exe, open file, mapping, mount) and no running container (working directory, mount source) uses it; when it cannot
+tell, it keeps them all. Then, only while the disk has under 40 GB free, it deletes Go build-cache entries
+(`deps/go/build`'s two-hex-digit directories) untouched for 4, then 3, then 2 days, until there is enough: Go itself
+trims at 5 days, and the module downloads (`deps/go/mod`) are never touched. It logs each removal's size and the free
+space before and after.
 Its 30 GB boot disk is only the OS's. Its account writes logs, reads the model token, may become `hub-audit` (the audit's reads, read-only),
 and signs with `tacplus-merger`, the merger's key, beside the merger's machine: a machine that runs model-written code
 holding the bypass of every main's ruleset, deliberately (Jody, 2026-12-02: "Yes. Reuse for now"), the merger key's
