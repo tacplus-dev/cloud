@@ -38,7 +38,7 @@ output "cluster_pipeline" {
 }
 
 output "deployments" {
-  description = "Each deployment's GCP_WIF_PROVIDER and service account, its certificate secrets, its challenge zone with the name servers its delegation needs, its deploy registry and its Cloud Build bucket and account (null without images), its environment accounts' service accounts, by GitLab environment, and, by environment, its environment accounts' certificate secrets and challenge zone with its name servers, and their secrets, and its fleet secrets with the init-secrets job's environment and service account (null without init_secrets), and its Google sign-in client secret (null without google_signin)."
+  description = "Each deployment's GCP_WIF_PROVIDER and service account, its certificate secrets, its challenge zone with the name servers its delegation needs, its deploy registry and its Cloud Build bucket and account (null without images), its environment accounts' service accounts, by GitLab environment, and, by environment, its environment accounts' certificate secrets and challenge zone with its name servers, and their secrets, and its fleet secrets, including admin_creds by tenant, with the init-secrets job's environment and service account (null without init_secrets), and its Google sign-in client secret (null without google_signin)."
   value = {
     for k, d in var.deployments : k => {
       wif_provider         = google_iam_workload_identity_pool_provider.deploy[k].name
@@ -55,8 +55,15 @@ output "deployments" {
         name_servers   = google_dns_managed_zone.acme_challenge["${k}/${e}"].name_servers
       } }
       environment_secrets = { for e, ids in d.environment_secrets : e => [for id in ids : "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.environment[id].secret_id}"] }
-      fleet_secrets       = d.init_secrets == null ? null : { ca = "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-ca-${k}"].secret_id}", crypto = "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-crypto-${k}"].secret_id}", root_cred = "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-root-cred-${k}"].secret_id}", environment = d.init_secrets.environment, sa = google_service_account.init_secrets[k].email }
-      google_signin       = d.google_signin ? "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.google_signin[k].secret_id}" : null
+      fleet_secrets = d.init_secrets == null ? null : {
+        ca          = "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-ca-${k}"].secret_id}"
+        crypto      = "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-crypto-${k}"].secret_id}"
+        root_cred   = "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-root-cred-${k}"].secret_id}"
+        admin_creds = tomap({ for t in d.init_secrets.tenants : t => "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.fleet["fleet-admin-cred-${t}-${k}"].secret_id}" })
+        environment = d.init_secrets.environment
+        sa          = google_service_account.init_secrets[k].email
+      }
+      google_signin = d.google_signin ? "projects/${google_project.dev.project_id}/secrets/${google_secret_manager_secret.google_signin[k].secret_id}" : null
     }
   }
 }

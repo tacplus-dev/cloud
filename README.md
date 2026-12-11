@@ -1502,21 +1502,23 @@ environment, the service account's email) and `environment_secrets` (by environm
 ### The fleet's CA, crypto file and root credential
 
 #28 (Jody's option D, 2026-11-08; fleet-seatrials#44): a deployment's fleet CA and crypto file, and (#105,
-fleet-seatrials#77) its root credential's private key, are made once by its
-project's `init-secrets` job and live in Secret Manager, as its certificate does: no GitLab variable holds them, and no
+fleet-seatrials#77) its root credential's private key, and (fleet-seatrials#142, Jody's option (c), 2026-12-11)
+each tenant admin's private key, are made once by its project's `init-secrets` job and live in Secret Manager, as its certificate does: no GitLab variable holds them, and no
 GitLab token or bot user writes them (gitlab.com Free has no project access tokens; `decisions/secrets-by-pipeline-2026-11-05.md`).
 From the `deployments` entry's `init_secrets` (`modules/projects/dev/fleet-secrets.tf`):
 
 - **The secrets** `fleet-ca-<deployment>`, `fleet-crypto-<deployment>` and `fleet-root-cred-<deployment>` (the root
   credential's private key; its public half is the deployment's `operator.yaml`'s), us-central1, made with no version:
-  the job adds the first. Their values are never in this repository, a plan or the state.
+  the job adds the first. Their values are never in this repository, a plan or the state. And, for each tenant in
+  `init_secrets.tenants` (seatrials: `alpha`, `beta`; a third tenant is one more name),
+  `fleet-admin-cred-<tenant>-<deployment>`, the tenant's first admin pair's private key, the same way.
 - **The job's account** `<init_secrets.account_id>`: only its project's jobs in the GitLab environment
   `<init_secrets.environment>`, on protected `main`, may become it (its provider's condition, and the
   `workloadIdentityUser` binding on `attribute.project_environment/<project>:<environment>`, as an environment
   account's). It holds `secretVersionAdder` (adds a version, reads none) and `viewer` (whether a version exists, so that
-  a second run skips; never a value) on the three secrets, and no role on the project. The module refuses it as any
+  a second run skips; never a value) on these secrets, and no role on the project. The module refuses it as any
   other of the deployment's accounts, and its environment as any other of the deployment's environments.
-- **The reader:** the deployment's identity alone holds `secretAccessor` on them. All three bindings are authoritative:
+- **The reader:** the deployment's identity alone holds `secretAccessor` on them. All three bindings of each are authoritative:
   a grant added by hand is drift.
 
 Where each of a deployment's secrets lives, and who writes and reads it:
@@ -1528,9 +1530,10 @@ Where each of a deployment's secrets lives, and who writes and reads it:
 | `fleet-ca-seatrials` | the fleet's CA | `seatrials-init-secrets` (fleet-seatrials' jobs in `init-secrets`) | `seatrials-deploy` |
 | `fleet-crypto-seatrials` | the fleet's crypto file | `seatrials-init-secrets` (fleet-seatrials' jobs in `init-secrets`) | `seatrials-deploy` |
 | `fleet-root-cred-seatrials` | the fleet's root credential's private key | `seatrials-init-secrets` (fleet-seatrials' jobs in `init-secrets`) | `seatrials-deploy` (fleet-seatrials' client-steps job) |
+| `fleet-admin-cred-alpha-seatrials`, `fleet-admin-cred-beta-seatrials` | each tenant admin's private key (fleet-seatrials#142) | `seatrials-init-secrets` (fleet-seatrials' jobs in `init-secrets`) | `seatrials-deploy` (fleet-seatrials' test job) |
 | `google-signin-seatrials` | its Google sign-in (OAuth web) client: the client JSON the Console downloads | Jody, by hand in the Console (`GCP_GOOGLE_SIGNIN_ADDERS`): once when the client is made, the bootstrap step, and at each rotation; Google offers no API that makes a web client or its secret | `seatrials-deploy` (fleet-seatrials' `apply` and `signin-secrets` jobs) |
 
-The output `deployments` names each one's `fleet_secrets` (`ca`, `crypto`, `root_cred`, the job's `environment` and
+The output `deployments` names each one's `fleet_secrets` (`ca`, `crypto`, `root_cred`, `admin_creds` by tenant, the job's `environment` and
 its `sa`, the `GCP_SERVICE_ACCOUNT` its job impersonates through the deployment's `GCP_WIF_PROVIDER`).
 
 ### The Google sign-in client

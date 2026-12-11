@@ -244,7 +244,8 @@ output "deployments" {
     add versions to and read (#73); and init_secrets (#28), the GitLab environment of its init-secrets job and the
     account only its project's jobs in that environment, on protected main, may become: it alone adds the versions of
     fleet-ca-<deployment>, fleet-crypto-<deployment> and (#105) fleet-root-cred-<deployment> (the fleet's CA, crypto
-    file and root credential's key; it sees their metadata, never a value), which its identity alone reads; and
+    file and root credential's key) and (fleet-seatrials#142) fleet-admin-cred-<tenant>-<deployment> for each of its
+    tenants (each tenant admin's key; it sees their metadata, never a value), which its identity alone reads; and
     google_signin (#37), true when it has a Google sign-in client: the
     secret google-signin-<deployment> (the client JSON the Console downloads), whose versions the dev stack's
     google_signin_adders add by hand, in the Console (Google has no API that makes a web client), and which its
@@ -268,7 +269,9 @@ output "deployments" {
     # test-idp-seeds, in Secret Manager rather than GitLab variables (#32, fleet-seatrials#27; as #28). Its
     # init-secrets job, in the GitLab environment init-secrets, runs as seatrials-init-secrets (#28,
     # fleet-seatrials#44), and adds the root credential's key to fleet-root-cred-seatrials (#105, fleet-seatrials#77),
-    # which seatrials-deploy alone reads, for its client-steps job. Its Google sign-in client is in tacplus-dev, its
+    # which seatrials-deploy alone reads, for its client-steps job, and each tenant's admin key once to
+    # fleet-admin-cred-<tenant>-seatrials (fleet-seatrials#142, Jody's option (c)), which seatrials-deploy alone reads,
+    # for its test job; a third tenant is one more name in tenants. Its Google sign-in client is in tacplus-dev, its
     # secret google-signin-seatrials (#37, fleet-seatrials#46): Jody makes the client and adds the secret's versions in the Console.
     # Its llmproxy's Anthropic identity (#34), made by hand in the Console on 2026-10-24 and adopted by the anthropic
     # stack by these IDs, which its llmproxy names (fleet-seatrials deploy/bootstrap/services/llmproxy.yaml): the
@@ -285,7 +288,7 @@ output "deployments" {
       environment_accounts     = { test-idp = "test-idp-deploy" }
       environment_certificates = { test-idp = "idp.test.tacplus.dev" }
       environment_secrets      = { test-idp = ["test-idp-seeds"] }
-      init_secrets             = { environment = "init-secrets", account_id = "seatrials-init-secrets" }
+      init_secrets             = { environment = "init-secrets", account_id = "seatrials-init-secrets", tenants = ["alpha", "beta"] }
       google_signin            = true
       llmproxy = {
         workspace_id = "wrkspc_017AfVbSBgLY399kXGDRtQ6e"

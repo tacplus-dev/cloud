@@ -4,12 +4,14 @@
 # Each deployment's fleet CA and crypto file (#28, Jody's option D, 2026-11-08; fleet-seatrials#44) and its root
 # credential's key (#105, fleet-seatrials#77): made once by its project's init-secrets job, which adds them as the first
 # versions of fleet-ca-<deployment>, fleet-crypto-<deployment> and fleet-root-cred-<deployment>, and read by its deploy
-# jobs (the root credential's by its client-steps job). No GitLab variable and no GitLab token holds them (gitlab.com
+# jobs (the root credential's by its client-steps job). The init-secrets job also adds each tenant's admin key once,
+# to fleet-admin-cred-<tenant>-<deployment> (fleet-seatrials#142, Jody's option (c), 2026-12-11). Its deploy and test
+# jobs read those keys as the deployment's identity. No GitLab variable and no GitLab token holds them (gitlab.com
 # Free has no project access token; decisions/secrets-by-pipeline-2026-11-05.md). The job's account is its own: only its
 # project's jobs in its GitLab environment, on protected main, may become it (the provider's condition, certificates.tf,
 # and the binding naming the project and the environment together, as deploy.tf's environment accounts). It adds
 # versions (secretVersionAdder) and sees their metadata (viewer: whether a version exists, so that a second run skips,
-# never a value); the deployment's identity reads them (secretAccessor). Nobody else holds a role on either
+# never a value); the deployment's identity reads them (secretAccessor). Nobody else holds a role on these secrets
 # (authoritative bindings), and the account holds none on the project.
 
 locals {
@@ -19,6 +21,7 @@ locals {
     { for k in keys(local.init_secrets) : "fleet-ca-${k}" => k },
     { for k in keys(local.init_secrets) : "fleet-crypto-${k}" => k },
     { for k in keys(local.init_secrets) : "fleet-root-cred-${k}" => k },
+    merge([for k, init in local.init_secrets : { for t in init.tenants : "fleet-admin-cred-${t}-${k}" => k }]...),
   )
   # Who holds each role on them: the init-secrets job's account, or the deployment's identity.
   fleet_secret_roles = {

@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-10 by the project looper (cloud-170 child).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by the project looper (cloud-142-secrets child).
 
 - The project looper's parent reads `project-gitlab-token` in tacplus-ci (a GitLab `read_api` token of tacplus-dev, for the private pipelines' results); the protected main pipeline copies the masked GitLab variable `PROJECT_GITLAB_TOKEN` into a new version only on change (looper#373). No version yet: Jody sets the variable. No value enters OpenTofu state.
 
@@ -506,6 +506,9 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-10 by th
   yet: `apply:dev` on main does it, then fleet-seatrials#44's job adds the versions. The root credential's key
   (#105, fleet-seatrials#77): a third secret, `fleet-root-cred-seatrials`, the same accounts and roles (its reader
   `seatrials-deploy`, the client-steps job's; output `fleet_secrets.root_cred`); tested the same way, not applied yet.
+  The tenant admins' keys (fleet-seatrials#142, Jody's option (c), 2026-12-11): `fleet-admin-cred-alpha-seatrials` and
+  `fleet-admin-cred-beta-seatrials`, from `init_secrets.tenants`, the same accounts and roles (output
+  `fleet_secrets.admin_creds`); tested the same way, not applied yet: `apply:dev` on main does it.
 - **The test IdP's certificate and seeds (#32; fleet-seatrials#27):** the `deployments` entry's environment account
   `test-idp-deploy` gets, from `environment_certificates` (`test-idp = "idp.test.tacplus.dev"`, which `*.tacplus.dev`
   does not cover), the secrets `tls-test-idp` and `acme-account-test-idp` (us-central1) and the zone

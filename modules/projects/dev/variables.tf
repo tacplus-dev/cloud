@@ -142,7 +142,7 @@ variable "ghcr_cache" {
 }
 
 variable "deployments" {
-  description = "The deployments whose pipelines own their certificates: each one's GitLab project (protected main only), GitLab environment, certificate domain, its hostnames (in the zone, behind the gateway's address), and its identity's service account ID and provider name; optionally its images (deploy.tf): its deploy registry's name, its build bucket's name (after the project ID), the service account ID its Cloud Build builds run as and the days the bucket keeps an object; and its environment accounts (deploy.tf): by GitLab environment, the service account ID only its project's jobs in that environment, on protected main, may become; and, by environment of those accounts, its certificate's domain (certificates.tf: the secrets tls-<environment> and acme-account-<environment> and a challenge zone of its own, the account's alone) and the IDs of the secrets the account and the deployment's identity alone add versions to and read (deploy.tf); and its init_secrets (fleet-secrets.tf): the GitLab environment of its init-secrets job and the service account ID only its project's jobs in that environment, on protected main, may become, which adds the versions of its fleet secrets; and google_signin (google-signin.tf): whether it has a Google sign-in client secret, google-signin-<deployment>, which its identity alone reads."
+  description = "The deployments whose pipelines own their certificates: each one's GitLab project (protected main only), GitLab environment, certificate domain, its hostnames (in the zone, behind the gateway's address), and its identity's service account ID and provider name; optionally its images (deploy.tf): its deploy registry's name, its build bucket's name (after the project ID), the service account ID its Cloud Build builds run as and the days the bucket keeps an object; and its environment accounts (deploy.tf): by GitLab environment, the service account ID only its project's jobs in that environment, on protected main, may become; and, by environment of those accounts, its certificate's domain (certificates.tf: the secrets tls-<environment> and acme-account-<environment> and a challenge zone of its own, the account's alone) and the IDs of the secrets the account and the deployment's identity alone add versions to and read (deploy.tf); and its init_secrets (fleet-secrets.tf): the GitLab environment of its init-secrets job and the service account ID only its project's jobs in that environment, on protected main, may become, which adds the versions of its fleet secrets, and the tenants whose admin credential fleet-admin-cred-<tenant>-<deployment> the job adds; and google_signin (google-signin.tf): whether it has a Google sign-in client secret, google-signin-<deployment>, which its identity alone reads."
   type = map(object({
     gitlab_project = string
     environment    = string
@@ -162,6 +162,7 @@ variable "deployments" {
     init_secrets = optional(object({
       environment = string
       account_id  = string
+      tenants     = optional(list(string), [])
     }))
     google_signin = optional(bool, false)
   }))
@@ -179,6 +180,12 @@ variable "deployments" {
     error_message = "A deployment's init-secrets job has a GitLab environment of its own: no other of its jobs becomes its account."
   }
   validation {
+    condition = alltrue(flatten([for k, d in var.deployments : [
+      for t in try(d.init_secrets.tenants, []) : can(regex("^[a-z][a-z0-9-]*$", t)) && length("fleet-admin-cred-${t}-${k}") <= 255
+    ]]))
+    error_message = "A tenant name must start with a lowercase letter, contain only lowercase letters, digits and hyphens, and fit in its 255-character secret ID."
+  }
+  validation {
     condition     = alltrue([for d in values(var.deployments) : length(setsubtract(concat(keys(d.environment_certificates), keys(d.environment_secrets)), keys(d.environment_accounts))) == 0])
     error_message = "An environment's certificate or secrets are its environment account's: the environment has none."
   }
@@ -187,7 +194,7 @@ variable "deployments" {
     error_message = "Each certificate, a deployment's or an environment's, has a domain of its own: its challenge zone is its account's alone."
   }
   validation {
-    condition     = length(flatten([for k, d in var.deployments : concat(["tls-${k}", "acme-account-${d.environment}"], flatten([for e in keys(d.environment_certificates) : ["tls-${e}", "acme-account-${e}"]]), flatten(values(d.environment_secrets)), d.init_secrets == null ? [] : ["fleet-ca-${k}", "fleet-crypto-${k}", "fleet-root-cred-${k}"])])) == length(distinct(flatten([for k, d in var.deployments : concat(["tls-${k}", "acme-account-${d.environment}"], flatten([for e in keys(d.environment_certificates) : ["tls-${e}", "acme-account-${e}"]]), flatten(values(d.environment_secrets)), d.init_secrets == null ? [] : ["fleet-ca-${k}", "fleet-crypto-${k}", "fleet-root-cred-${k}"])])))
+    condition     = length(flatten([for k, d in var.deployments : concat(["tls-${k}", "acme-account-${d.environment}"], flatten([for e in keys(d.environment_certificates) : ["tls-${e}", "acme-account-${e}"]]), flatten(values(d.environment_secrets)), d.init_secrets == null ? [] : concat(["fleet-ca-${k}", "fleet-crypto-${k}", "fleet-root-cred-${k}"], [for t in d.init_secrets.tenants : "fleet-admin-cred-${t}-${k}"]))])) == length(distinct(flatten([for k, d in var.deployments : concat(["tls-${k}", "acme-account-${d.environment}"], flatten([for e in keys(d.environment_certificates) : ["tls-${e}", "acme-account-${e}"]]), flatten(values(d.environment_secrets)), d.init_secrets == null ? [] : concat(["fleet-ca-${k}", "fleet-crypto-${k}", "fleet-root-cred-${k}"], [for t in d.init_secrets.tenants : "fleet-admin-cred-${t}-${k}"]))])))
     error_message = "Each secret, a certificate's, an environment's or a fleet secret, is one account's alone: no two have one ID."
   }
 }
