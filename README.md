@@ -410,9 +410,10 @@ The host organization's admin (its own pipeline, outside this repository) provid
   - `roles/run.admin`: the crates.io proxy's Cloud Run service in each project, its ingress and its invoker check (#136;
     below, The crates.io proxy). Granted before the first `apply:ci` and `apply:dev` that make it: until then the
     host's `roles/owner` on the folder covers it, and without either that apply fails on it.
-  - `roles/bigquery.dataOwner`: the billing export's datasets, the audit's authorized view, its access entry and the
-    view dataset's reader (#171). The host grants it before the first `apply:ci` that creates the datasets if the
-    pipeline runs on the least set.
+  - `roles/bigquery.user`: `bigquery.datasets.create` for the billing export's two datasets (#171). BigQuery makes a
+    dataset's creator its OWNER, which covers the authorized view, its access entry and the view dataset's reader, so
+    no folder-wide `roles/bigquery.dataOwner` (every dataset of every project) is needed. The host grants it before
+    the first `apply:ci` that creates the datasets if the pipeline runs on the least set.
 
   A role here is one a stack's resource needs (`tests/apis_test.sh` names the API of each); a new kind of resource
   is a new line here, and the host's grant, before its first apply. Nothing beyond these, and nothing at the

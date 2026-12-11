@@ -693,7 +693,7 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by th
 - **The billing export (#171).** The ci stack defines the regional `billing_export` and `billing_tacplus` datasets,
   the gated `tacplus_costs` authorized view and the audit's grants. The audit re-queries three complete Denver days
   and keeps charges in its private artifact. If the least set is live, the host must grant the pipeline
-  `roles/bigquery.dataOwner` before `apply:ci`. The billing owner then activates the standard export. Once its table
+  `roles/bigquery.user` (datasets.create; the creator owns them) before `apply:ci`. The billing owner then activates the standard export. Once its table
   exists, a commit sets `modules/settings`' `billing_export.view_ready` to `true` for the view's apply and first
   unattended read (README, The billing export).
 - **The release registry (#115; the hub's approval of design B, on Jody's standing word, 2026-11-26, tacplus-dev/looper#265;
