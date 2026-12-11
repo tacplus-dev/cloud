@@ -1,0 +1,1 @@
+{"format_version": "1.2", "resource_changes": [{"address": "module.ci.google_bigquery_dataset_iam_member.other", "type": "google_bigquery_dataset_iam_member", "change": {"actions": ["create"], "after": {"project": "tacplus-ci", "dataset_id": "other", "member": "serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com", "role": "roles/bigquery.dataViewer"}}}]}

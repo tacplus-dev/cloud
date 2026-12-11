@@ -35,6 +35,8 @@ mock_provider "google" {
 # The parent folder, as the pipeline gives it (GCP_PARENT_FOLDER).
 variables {
   parent_folder = "111111111111"
+  # The standard export before activation (#171), shared by the runs of the ci module.
+  billing_export = { dataset = "billing_export", view_dataset = "billing_tacplus", view = "tacplus_costs", location = "us-central1", view_ready = false, projects = ["tacplus-bootstrap", "tacplus-ci", "tacplus-dev"] }
   # The looper VMs' boot image (#108), which the stack gives every run of the module as module.settings.cos_arm64_image.
   looper_vm_os_image = "projects/cos-cloud/global/images/cos-arm64-121-18867-652-12"
 }
@@ -70,6 +72,10 @@ run "stack" {
   assert {
     condition     = output.app_accounts == { fleet-seatrials-reader = "fleet-seatrials-reader@tacplus-ci.iam.gserviceaccount.com" } && data.google_project.dev.project_id == "tacplus-dev"
     error_message = "The stack does not give the reader's account fleet-seatrials-reader, or does not read the dev project."
+  }
+  assert {
+    condition     = output.billing_export == { dataset = "billing_export", view_dataset = "billing_tacplus", view = "tacplus-ci.billing_tacplus.tacplus_costs", location = "us-central1", destination = "tacplus-ci:billing_export" }
+    error_message = "The stack does not give the standard export's destination and the audit's view (#171)."
   }
   # The audit job's account (#77), the CI file's GCP_AUDIT_SA.
   assert {
@@ -168,6 +174,10 @@ run "settings" {
   command = plan
   module {
     source = "../../modules/settings"
+  }
+  assert {
+    condition     = output.billing_export.max_bytes == 1073741824 && output.billing_export.days == 3 && !output.billing_export.view_ready
+    error_message = "The audit re-queries three Denver days with a 1 GiB byte cap, and the view waits for export activation (#171)."
   }
   # Their CPUs fit CPUS_ALL_REGIONS and the region's C4A and T2A limits, or a VM fails QUOTA_EXCEEDED (the second build
   # VM, 2026-11-13). A c4a-standard-N or t2a-standard-N has N CPUs; a looper VM is C4A.
@@ -505,11 +515,105 @@ run "ci" {
     condition     = length(google_logging_log_view.hub_audit_autoscaler) == 0 && length(google_project_iam_member.hub_audit_autoscaler) == 0
     error_message = "With autoscaler_log unset, the plan makes a log view or grants hub-audit viewAccessor: the host's logging.configWriter may not be in place."
   }
+  # The billing account also serves other projects (#171): keep its rows, let Google own its writer, and give
+  # hub-audit only the view dataset and the job that queries it. Its six read roles on both projects are checked above.
+  assert {
+    condition     = contains(keys(google_project_service.service), "bigquery.googleapis.com") && contains(terraform_data.iam_ready.input.permissions, "bigquery.datasets.create")
+    error_message = "The billing export needs the BigQuery API and the pipeline's dataset create permission in tacplus-ci."
+  }
+  assert {
+    condition     = google_bigquery_dataset.billing_export.dataset_id == "billing_export" && google_bigquery_dataset.billing_tacplus.dataset_id == "billing_tacplus" && alltrue([for d in [google_bigquery_dataset.billing_export, google_bigquery_dataset.billing_tacplus] : d.project == "tacplus-ci" && d.location == "us-central1" && !d.delete_contents_on_destroy && d.default_table_expiration_ms == null && d.default_partition_expiration_ms == null && length(d.access) == 0])
+    error_message = "The billing datasets must be in tacplus-ci in us-central1, without expiration, managed access blocks or recursive deletion."
+  }
+  assert {
+    condition     = length(google_bigquery_table.tacplus_costs) == 0 && length(google_bigquery_dataset_access.tacplus_costs) == 0
+    error_message = "Before activation there is no export table: the plan must wait to create and authorize the view."
+  }
+  assert {
+    condition     = google_bigquery_dataset_iam_member.billing_reader.project == "tacplus-ci" && google_bigquery_dataset_iam_member.billing_reader.dataset_id == "billing_tacplus" && google_bigquery_dataset_iam_member.billing_reader.role == "roles/bigquery.dataViewer" && google_bigquery_dataset_iam_member.billing_reader.member == "serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com" && length(google_bigquery_dataset_iam_member.billing_reader.condition) == 0
+    error_message = "hub-audit must read the dataset billing_tacplus alone."
+  }
+  assert {
+    condition     = google_project_iam_member.hub_audit_bigquery_jobs.project == "tacplus-ci" && google_project_iam_member.hub_audit_bigquery_jobs.role == "roles/bigquery.jobUser" && google_project_iam_member.hub_audit_bigquery_jobs.member == "serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com"
+    error_message = "hub-audit must run its BigQuery job in tacplus-ci."
+  }
   # Without looper VMs (#108), no VM, no account, and no grant: the kicker resizes nothing, nobody reads the model token.
   assert {
     condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && length(google_service_account.looper_vm) == 0 && length(google_project_iam_member.looper_vm_kicker) == 0 && length(google_project_iam_member.looper_vm_plan) == 0 && length(google_project_iam_member.looper_vm_monitoring) == 0 && length(google_secret_manager_secret_iam_binding.looper_model_token) == 0
     error_message = "Without looper VMs, the plan makes one, an account, the kicker's resize or a reader of looper-model-token."
   }
+}
+
+# Once Google has created the table (#171), an unordered input still gives exactly our three projects' rows.
+run "billing_view_ready" {
+  command = plan
+  module {
+    source = "../../modules/projects/ci"
+  }
+  variables {
+    project_id      = "tacplus-ci"
+    name            = "tacplus ci"
+    folder          = "folders/222"
+    billing_account = "000000-111111-222222"
+    billing_export  = { dataset = "billing_export", view_dataset = "billing_tacplus", view = "tacplus_costs", location = "us-central1", view_ready = true, projects = ["tacplus-dev", "tacplus-bootstrap", "tacplus-ci"] }
+    region          = "us-central1"
+    zone            = "us-central1-b"
+    subnet_cidr     = "10.10.0.0/20"
+    build_cache     = { name = "build-cache", days = 30, gitlab_project = "tacplus-dev/build", account_id = "build-cache", wif_pool = "gitlab-com", wif_provider = "tacplus-dev-build" }
+    hub_audit       = { account_id = "hub-audit", projects = ["tacplus-ci", "tacplus-dev"], roles = ["roles/compute.viewer", "roles/container.viewer", "roles/monitoring.viewer", "roles/serviceusage.serviceUsageConsumer", "roles/secretmanager.viewer", "roles/cloudquotas.viewer"], pool = "projects/111/locations/global/workloadIdentityPools/gitlab-com", gitlab_project = "tacplus-dev/cloud" }
+    github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-reader = { import = false, namespace = true, environments = [] }, tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] } } }
+  }
+  assert {
+    condition     = google_bigquery_table.tacplus_costs[0].view[0].query == <<-SQL
+      SELECT
+        project.id AS project_id,
+        service.description AS service,
+        sku.id AS sku_id,
+        sku.description AS sku,
+        usage_start_time,
+        usage_end_time,
+        cost,
+        currency,
+        (SELECT IFNULL(SUM(c.amount), 0) FROM UNNEST(credits) AS c) AS credits,
+        cost_type,
+        invoice.month AS invoice_month,
+        export_time,
+        location.region AS region,
+        _PARTITIONTIME AS partition_time
+      FROM `tacplus-ci.billing_export.gcp_billing_export_v1_000000_111111_222222`
+      WHERE project.id IN ('tacplus-bootstrap', 'tacplus-ci', 'tacplus-dev')
+    SQL
+    error_message = "The standard export view must select the audit columns and just the three projects, sorted, from the bootstrap billing account's export table."
+  }
+  assert {
+    condition     = google_bigquery_table.tacplus_costs[0].project == "tacplus-ci" && google_bigquery_table.tacplus_costs[0].dataset_id == "billing_tacplus" && google_bigquery_table.tacplus_costs[0].table_id == "tacplus_costs" && !google_bigquery_table.tacplus_costs[0].deletion_protection && !google_bigquery_table.tacplus_costs[0].view[0].use_legacy_sql
+    error_message = "The audit must read tacplus-ci.billing_tacplus.tacplus_costs, a standard SQL view recreated from code."
+  }
+  assert {
+    condition     = google_bigquery_dataset_access.tacplus_costs[0].project == "tacplus-ci" && google_bigquery_dataset_access.tacplus_costs[0].dataset_id == "billing_export" && one(google_bigquery_dataset_access.tacplus_costs[0].view) == { project_id = "tacplus-ci", dataset_id = "billing_tacplus", table_id = "tacplus_costs" }
+    error_message = "The private export dataset must authorize the audit's view."
+  }
+}
+
+run "billing_project_refused" {
+  command = plan
+  module {
+    source = "../../modules/projects/ci"
+  }
+  variables {
+    project_id      = "tacplus-ci"
+    name            = "tacplus ci"
+    folder          = "folders/222"
+    billing_account = "000000-111111-222222"
+    billing_export  = { dataset = "billing_export", view_dataset = "billing_tacplus", view = "tacplus_costs", location = "us-central1", view_ready = true, projects = ["tacplus-ci", "another-project"] }
+    region          = "us-central1"
+    zone            = "us-central1-b"
+    subnet_cidr     = "10.10.0.0/20"
+    build_cache     = { name = "build-cache", days = 30, gitlab_project = "tacplus-dev/build", account_id = "build-cache", wif_pool = "gitlab-com", wif_provider = "tacplus-dev-build" }
+    hub_audit       = { account_id = "hub-audit", projects = ["tacplus-ci", "tacplus-dev"], roles = ["roles/compute.viewer", "roles/container.viewer", "roles/monitoring.viewer", "roles/serviceusage.serviceUsageConsumer", "roles/secretmanager.viewer", "roles/cloudquotas.viewer"], pool = "projects/111/locations/global/workloadIdentityPools/gitlab-com", gitlab_project = "tacplus-dev/cloud" }
+    github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-reader = { import = false, namespace = true, environments = [] }, tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] } } }
+  }
+  expect_failures = [var.billing_export]
 }
 
 # With autoscaler_log true (#85, Jody's option A), hub-audit reads the cluster autoscaler's log alone: on each project's

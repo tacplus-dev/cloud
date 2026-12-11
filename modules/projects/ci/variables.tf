@@ -21,6 +21,26 @@ variable "billing_account" {
   type        = string
 }
 
+variable "billing_export" {
+  description = "The standard usage cost export (#171, billing-export.tf): Google's destination dataset and the authorized view in view_dataset in the same region. Only rows of projects are visible to hub-audit. view_ready is true once Google has created the export table."
+  type = object({
+    dataset      = string
+    view_dataset = string
+    view         = string
+    location     = string
+    view_ready   = bool
+    projects     = list(string)
+  })
+  validation {
+    condition     = var.billing_export.location == var.region
+    error_message = "The billing export must be in the region the host's gcp.resourceLocations admits (#171)."
+  }
+  validation {
+    condition     = length(var.billing_export.projects) > 0 && alltrue([for p in var.billing_export.projects : can(regex("^tacplus-[a-z0-9-]+$", p))])
+    error_message = "The billing view needs at least one project, each a tacplus- project ID (#171)."
+  }
+}
+
 variable "region" {
   description = "The region of every regional resource."
   type        = string

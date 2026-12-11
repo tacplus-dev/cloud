@@ -1,0 +1,1 @@
+{"format_version": "1.2", "resource_changes": [{"address": "module.ci.google_bigquery_dataset.billing_export", "type": "google_bigquery_dataset", "change": {"actions": ["create"], "after": {"project": "tacplus-ci", "dataset_id": "billing_export", "access": [{"role": "READER", "user_by_email": "reader@example.com"}]}}}]}

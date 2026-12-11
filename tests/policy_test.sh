@@ -185,6 +185,19 @@ refuses "a plan granting hub-audit logging.viewer (#85)" "grants roles/logging.v
 refuses "a plan widening the view hub-audit-autoscaler's filter (#85)" "the view hub-audit-autoscaler filters" plan "$fx/plans/hub-audit-autoscaler-wide.json"
 passes "a plan granting hub-audit its regional project log view" plan "$fx/plans/hub-audit-project-regional.json"
 refuses "a plan granting hub-audit the global project log view" "grants roles/logging.viewAccessor to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com" plan "$fx/plans/hub-audit-project-global.json"
+# The billing export (#171): only the view reads Google's table, and hub-audit reads just the view dataset.
+passes "the regional billing export, its authorized view and hub-audit's two grants (#171)" plan "$fx/plans/billing-clean.json"
+refuses "a billing reader on another dataset" "grants roles/bigquery.dataViewer to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com: the audit's account reads only" plan "$fx/plans/billing-reader-other-dataset.json"
+refuses "hub-audit in a billing reader binding" "grants roles/bigquery.dataViewer to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com: the audit's account reads only" plan "$fx/plans/billing-reader-binding.json"
+refuses "a billing job in another project" "grants roles/bigquery.jobUser to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com: the audit's account reads only" plan "$fx/plans/billing-jobuser-other-project.json"
+refuses "BigQuery admin to hub-audit" "grants roles/bigquery.admin to serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com: the audit's account reads only" plan "$fx/plans/billing-admin-role.json"
+refuses "IAM on the raw billing export" "manages IAM on billing_export" plan "$fx/plans/billing-export-iam.json"
+refuses "a user reading the raw billing export" "grants access on billing_export outside the authorized view" plan "$fx/plans/billing-export-access-user.json"
+refuses "authoritative access blocks on the raw billing export" "manages access blocks on billing_export" plan "$fx/plans/billing-export-access-blocks.json"
+for view in unfiltered outside widened; do
+  refuses "a billing view without the final tacplus- filter ($view)" "google_bigquery_table.$view has no final WHERE project.id IN list of tacplus- projects" plan "$fx/plans/billing-view-unfiltered.json"
+done
+refuses "a table copied into the billing view dataset" "is a table in billing_tacplus: the dataset holds only views" plan "$fx/plans/billing-table-copy.json"
 # The registries' IAM (#115): hub-audit's own role on each project lists the repositories and reads their policies,
 # never an image; granted on its own project alone. The release registry: release-publish alone writes, service
 # accounts alone read, no other role.

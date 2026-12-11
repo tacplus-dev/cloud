@@ -88,3 +88,14 @@ output "package_caches" {
     reader = local.package_reader
   }
 }
+
+output "billing_export" {
+  description = "The standard billing export's destination for activation, and the audit's view once its table exists (#171)."
+  value = {
+    dataset      = google_bigquery_dataset.billing_export.dataset_id
+    view_dataset = google_bigquery_dataset.billing_tacplus.dataset_id
+    view         = "${google_bigquery_dataset.billing_tacplus.project}.${google_bigquery_dataset.billing_tacplus.dataset_id}.${var.billing_export.view}"
+    location     = google_bigquery_dataset.billing_export.location
+    destination  = "${google_bigquery_dataset.billing_export.project}:${google_bigquery_dataset.billing_export.dataset_id}"
+  }
+}

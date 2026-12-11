@@ -19,6 +19,7 @@ resource "google_project" "ci" {
 resource "google_project_service" "service" {
   for_each = toset([
     "artifactregistry.googleapis.com",
+    "bigquery.googleapis.com",
     "cloudkms.googleapis.com",
     "cloudquotas.googleapis.com",
     "compute.googleapis.com",
@@ -53,6 +54,7 @@ locals {
   # the workload identity pools, the key ring and the importers' custom role among them.
   iam_ready_permissions = [
     "artifactregistry.repositories.create",
+    "bigquery.datasets.create",
     "cloudkms.keyRings.create",
     "cloudquotas.quotas.update",
     "compute.networks.create",

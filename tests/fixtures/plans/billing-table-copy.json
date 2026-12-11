@@ -1,0 +1,1 @@
+{"format_version": "1.2", "resource_changes": [{"address": "module.ci.google_bigquery_table.copy", "type": "google_bigquery_table", "change": {"actions": ["create"], "after": {"project": "tacplus-ci", "dataset_id": "billing_tacplus", "table_id": "copy", "view": []}}}]}

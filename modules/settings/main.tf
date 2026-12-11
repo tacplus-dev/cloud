@@ -38,6 +38,27 @@ output "autoscaler_log" {
   value       = false
 }
 
+output "billing_export" {
+  description = <<-EOT
+    The billing account's standard usage cost export (#171): in the ci project, Google writes dataset, creates its
+    table gcp_billing_export_v1_<ACCOUNT> (dashes as underscores), and adds billing-export-bigquery@system.gserviceaccount.com
+    as an owner of the dataset. The audit reads view in view_dataset, which holds only that authorized view. The host's
+    gcp.resourceLocations admits us-central1 alone, so the export uses the region instead of Google's recommended
+    multi-region US: no backfill, data from the activation day on. max_bytes caps the audit query's billed bytes and
+    days is its re-query window in Denver days. Keep view_ready false until the export is activated and its table
+    exists (a view of a missing table fails apply), then set it true in a commit of its own.
+  EOT
+  value = {
+    dataset      = "billing_export"
+    view_dataset = "billing_tacplus"
+    view         = "tacplus_costs"
+    location     = "us-central1"
+    max_bytes    = 1073741824
+    days         = 3
+    view_ready   = false
+  }
+}
+
 output "bootstrap" {
   description = "What bootstrap/bootstrap.sh created: never changed by the pipeline."
   value = {

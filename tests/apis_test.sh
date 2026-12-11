@@ -28,6 +28,7 @@ declare -A api_of=(
   [google_secret_manager]=secretmanager
   [google_storage]=storage
   [google_artifact_registry]=artifactregistry
+  [google_bigquery]=bigquery
   [google_compute]=compute
   [google_container]=container
   [google_dns]=dns
@@ -65,6 +66,8 @@ declare -A counts=(
   # module enables it in its own project; the ci module's views on tacplus-dev's bucket count against tacplus-dev, whose
   # module enables it too.
   [logging]=resource
+  # BigQuery (#171): the datasets and the audit's query jobs belong to the ci project.
+  [bigquery]=resource
   # Cloud Quotas (the pools' quota preferences, #88): the caller's (#90: apply:dev's first create was refused, Cloud
   # Quotas off in tacplus-bootstrap); the dev stack's preferences name tacplus-dev as theirs (billing_project,
   # tests/quotas_plan_test.sh), so it is the resource's too, and enabled in both.

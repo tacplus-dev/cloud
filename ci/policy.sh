@@ -45,6 +45,10 @@
 #     hold a secret; and its registries role (#115), projects/<P>/roles/hubAuditRegistries, granted on P alone, a role
 #     that lists the repositories and reads their IAM policies and nothing else (no image): wherever it is planned, a
 #     permission but those is refused;
+#   - in a plan, the standard billing export (#171): hub-audit holds roles/bigquery.dataViewer only on the dataset
+#     billing_tacplus, and roles/bigquery.jobUser only on tacplus-ci, each in a member. No dataset IAM or managed access
+#     blocks on tacplus-ci:billing_export: Google adds its writer as an owner. The one access entry authorizes the view,
+#     and billing_tacplus holds only views filtered by a final WHERE project.id IN list of tacplus- project IDs;
 #   - in a plan, the release registry (#115, modules/projects/ci/releases.tf: the ci project's repository releases):
 #     roles/artifactregistry.writer to any member but release-publish, roles/artifactregistry.reader to any member but
 #     a service account (a deployment's, which copies the releases), or any other role on it, in a member or a member
@@ -89,6 +93,9 @@ audit_view_filter='LOG_ID("container.googleapis.com/cluster-autoscaler-visibilit
 # And the registries' IAM (#115): its role of each project's own, which lists the repositories and reads their policies.
 audit_registries_role=hubAuditRegistries
 audit_registries_permissions='["artifactregistry.locations.list","artifactregistry.repositories.get","artifactregistry.repositories.getIamPolicy","artifactregistry.repositories.list"]'
+# The audit's billing view (#171): single-quoted project IDs, and the filter through the end of the query.
+billing_project_id="'tacplus-[a-z0-9-]+'"
+billing_filter="\b(?i:WHERE\s+project\.id\s+IN)\s*\(\s*$billing_project_id(\s*,\s*$billing_project_id)*\s*\)\s*\z"
 # The release registry (#115): the ci project's repository, and its one writer.
 release_repository=releases
 release_project=tacplus-ci
@@ -166,9 +173,10 @@ plan_check() {
       def public: . as $s | all("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "35.191.0.0/16", "130.211.0.0/22"; . as $net | $s | within($net) | not);
       . as $plan
       # What an attribute known only after apply refers to, in the configuration of the resource'"'"'s module.
-      | def refs($rc; $attr): [$rc.module_address // "" | scan("module\\.([^.\\[]+)") | .[0]] as $mods
+      | def resource_config($rc): [$rc.module_address // "" | scan("module\\.([^.\\[]+)") | .[0]] as $mods
           | (reduce $mods[] as $m ($plan.configuration.root_module // {}; .module_calls[$m].module // {}))
-          | [.resources[]? | select(.type == $rc.type and .name == $rc.name) | .expressions[$attr].references[]?];
+          | .resources[]? | select(.type == $rc.type and .name == $rc.name);
+        def refs($rc; $attr): [resource_config($rc) | .expressions[$attr].references[]?];
       # The IP of the address gateway, where the plan knows it (a forwarding rule in the state holds the IP, not the name).
       [.resource_changes[] | select(.type == "google_compute_global_address" and .change.after.name? == "gateway")
        | .change.after.address // empty] as $gateway_ips
@@ -271,7 +279,12 @@ plan_check() {
            (select($b.role | IN($audit_roles[], "roles/logging.viewAccessor") | not) | $b.members[] | select(. == $audit)
             # Its registries role (#115), on its own project alone, in a member.
             | select(($rc.type == "google_project_iam_member" and $b.role == "projects/\($after.project)/roles/\($audit_registries_role)") | not)
-            | "\($a) grants \($b.role) to \(.): the audit'"'"'s account reads only (\($audit_roles | join(", ")), roles/logging.viewAccessor on the view \($audit_view) alone, and its own project'"'"'s \($audit_registries_role); never logging.viewer, as a job'"'"'s output may hold a secret)"),
+            # The billing job (#171) reads one dataset and runs jobs in its project. Neither grant is a binding.
+            | select(($rc.type == "google_bigquery_dataset_iam_member" and $after.project == "tacplus-ci"
+                      and $after.dataset_id == "billing_tacplus" and $b.role == "roles/bigquery.dataViewer") | not)
+            | select(($rc.type == "google_project_iam_member" and $after.project == "tacplus-ci"
+                      and $b.role == "roles/bigquery.jobUser") | not)
+            | "\($a) grants \($b.role) to \(.): the audit'"'"'s account reads only (\($audit_roles | join(", ")), roles/logging.viewAccessor on the view \($audit_view) alone, and its own project'"'"'s \($audit_registries_role), roles/bigquery.dataViewer on tacplus-ci:billing_tacplus and roles/bigquery.jobUser on tacplus-ci alone; never logging.viewer, as a job'"'"'s output may hold a secret)"),
            # The release registry (#115): release-publish writes, service accounts read, nothing else.
            (select($rc.type | test("^google_artifact_registry_repository_iam_(member|binding)$"))
             | select(($after.repository // "" | split("/") | last) == $release_repository and ($after.project // $release_project) == $release_project)
@@ -291,6 +304,26 @@ plan_check() {
          | ($after.permissions // [] | map(select(IN($audit_registries_permissions[]) | not))) as $extra
          | select($extra | length > 0)
          | "\($a): the role \($audit_registries_role) holds \($extra | join(", ")): hub-audit lists the repositories and reads their policies alone (\($audit_registries_permissions | join(", ")))"),
+        # The billing account also serves other projects (#171). The dataset reports Google'"'"'s own ACL on refresh:
+        # refuse configured blocks or changes to access, while admitting those inherited entries on an unrelated update.
+        (select(($after.project // "tacplus-ci") == "tacplus-ci" and ($after.dataset_id // "billing_export") == "billing_export")
+         | (select(.type | test("^google_bigquery_dataset_iam_(member|binding|policy)$"))
+            | "\($a) manages IAM on billing_export"),
+           (select(.type == "google_bigquery_dataset")
+            | select(any(resource_config($rc); .expressions | has("access"))
+                or (($after.access // [] | length) > 0 and $after.access != $rc.change.before.access))
+            | "\($a) manages access blocks on billing_export"),
+           (select(.type == "google_bigquery_dataset_access")
+            | select($after.view != [{project_id: "tacplus-ci", dataset_id: "billing_tacplus", table_id: "tacplus_costs"}]
+                or any($after | .role, .user_by_email, .group_by_email, .domain, .special_group, .iam_member, .dataset, .routine, .condition; length > 0)
+                or any($unknown[]; test("^(role|user_by_email|group_by_email|domain|special_group|iam_member|dataset|routine|condition)($|\\.)")))
+            | "\($a) grants access on billing_export outside the authorized view")
+         | "\(.): other projects on the billing account stay private (#171); Google adds its writer as an owner"),
+        (select(.type == "google_bigquery_table" and ($after.project // "tacplus-ci") == "tacplus-ci" and ($after.dataset_id // "billing_tacplus") == "billing_tacplus")
+         | if ($after.view // [] | length) != 1 then "\($a) is a table in billing_tacplus: the dataset holds only views (#171)"
+           elif ($after.view[0].query // "" | test($billing_filter) | not) then
+             "\($a) has no final WHERE project.id IN list of tacplus- projects: other projects on the billing account stay private (#171)"
+           else empty end),
         # The view hub-audit reads (#85) holds the cluster autoscaler'"'"'s visibility log alone.
         (select(.type == "google_logging_log_view" and $after.name == $audit_view and $after.filter != $audit_view_filter)
          | "\($a): the view \($audit_view) filters \($after.filter // "a value known only after apply" | tojson), not exactly \($audit_view_filter): hub-audit reads the cluster autoscaler'"'"'s log alone, never a job'"'"'s output (#85)"),
@@ -342,6 +375,7 @@ plan_check() {
             | "\($a) does not run Container-Optimized OS (node_config.image_type is not COS_CONTAINERD)")))' --arg pipeline "serviceAccount:$pipeline_sa" \
       --arg audit "serviceAccount:$audit_sa" --arg audit_region "$audit_region" --arg audit_view "$audit_view" --arg audit_view_filter "$audit_view_filter" \
       --arg audit_registries_role "$audit_registries_role" --argjson audit_registries_permissions "$audit_registries_permissions" \
+      --arg billing_filter "$billing_filter" \
       --arg release_repository "$release_repository" --arg release_project "$release_project" --arg release_publisher "$release_publisher" \
       --arg vm_types "$vm_types" --arg vm_admitted_types "$vm_admitted_types" --arg vm_admitted_names "$vm_admitted_names" \
       --arg vm_why "$vm_why" --arg vm_image "$vm_image" --argjson gates_cpu "$gates_request_cpu" --argjson gates_memory "$gates_request_memory" --argjson audit_roles "$(printf '%s\n' "${audit_roles[@]}" | jq -R . | jq -sc .)" "$p") ||

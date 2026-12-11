@@ -118,6 +118,15 @@ module "ci" {
     tags_wif_provider = module.settings.releases.tags_provider
     readers           = [for d in module.settings.releases.readers : "serviceAccount:${module.settings.deployments[d].account_id}@${module.settings.projects.dev.project}.iam.gserviceaccount.com"]
   }
+  # The standard billing export (#171): Google's destination, and the three projects whose rows the audit reads.
+  billing_export = {
+    dataset      = module.settings.billing_export.dataset
+    view_dataset = module.settings.billing_export.view_dataset
+    view         = module.settings.billing_export.view
+    location     = module.settings.billing_export.location
+    view_ready   = module.settings.billing_export.view_ready
+    projects     = [module.settings.bootstrap.project, module.settings.projects.ci.project, module.settings.projects.dev.project]
+  }
   # The audit job's account (#77): read roles on both projects, which only this repository's protected main becomes,
   # through the pipeline's own pool (bootstrap/bootstrap.sh's provider admits nothing else of gitlab.com).
   hub_audit = {
@@ -167,6 +176,11 @@ output "hub_audit" {
 # The pull-through cache of ghcr.io (#134): where the VMs pull a ghcr.io image from, and its readers.
 output "ghcr_cache" {
   value = module.ci.ghcr_cache
+}
+
+# The standard billing export's destination for activation, and the audit's view (#171).
+output "billing_export" {
+  value = module.ci.billing_export
 }
 
 # The release registry (#115): tacplus-dev/build's BUILD_REGISTRY for a release, and the publish account and provider it
