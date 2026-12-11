@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Jody Scott
+# SPDX-License-Identifier: Apache-2.0
+#
+# BigQuery for tests/billing_audit_test.sh (#171): accept the query POST and results GETs with the private header
+# file. Save the request body for the SQL and parameter checks, log the method and page, and answer from query.json,
+# results.json or results.<pageToken>.json of the scenario. A sibling .code sets the HTTP status, otherwise 200.
+set -uo pipefail
+failed() { echo "stub curl: $*" >&2; exit 99; }
+out='' fmt='' auth='' url='' method='' body='' type=''
+declare -A q=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    -sS) ;;
+    -G) method=GET ;;
+    -o) out=$2; shift ;;
+    -w) fmt=$2; shift ;;
+    -X) method=$2; shift ;;
+    -H) case $2 in @*) auth=${2#@} ;; 'Content-Type: application/json') type=$2 ;; *) failed 'unexpected header' ;; esac; shift ;;
+    --data-binary) body=$2; shift ;;
+    --data-urlencode) q[${2%%=*}]=${2#*=}; shift ;;
+    -*) failed 'unexpected flag' ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+[ -f "$auth" ] && [ "$(stat -c %a "$auth")" = 600 ] && [ "$(cat "$auth")" = 'Authorization: Bearer stub-token' ] || failed 'wrong authorization header file'
+[ -n "$out" ] && [ "$fmt" = '%{http_code}' ] || failed 'expected -o and -w'
+base=http://bigquery.stub/bigquery/v2/projects/tacplus-ci/queries
+case $method in
+  POST) [ "$url" = "$base" ] && [ -n "$type" ] && [[ $body == @* ]] && [ "${#q[@]}" = 0 ] || failed 'expected a JSON query POST'
+    cp "${body#@}" "$STUB_LOG.body" || exit 99
+    file=query ;;
+  GET) [ "$url" = "$base/job-171" ] && [ -z "$body" ] && [ "${q[location]:-}" = us-central1 ] &&
+      [ "${q[maxResults]:-}" = 1000 ] && [ "${q[timeoutMs]:-}" = 60000 ] || failed 'unexpected results GET'
+    page=${q[pageToken]:-}
+    file=results${page:+.$page} ;;
+  *) failed 'expected POST or GET' ;;
+esac
+echo "curl $method $file" >> "$STUB_LOG"
+fixture=$STUB_BILLING/$STUB_SCENARIO/$file
+cp "$fixture.json" "$out" || failed "no fixture for $file"
+if [ -f "$fixture.code" ]; then cat "$fixture.code"; else printf 200; fi

@@ -1,0 +1,54 @@
+{
+  "jobComplete": true,
+  "schema": {
+    "fields": [
+      {
+        "name": "service",
+        "type": "STRING"
+      },
+      {
+        "name": "sku_id",
+        "type": "STRING"
+      },
+      {
+        "name": "sku",
+        "type": "STRING"
+      },
+      {
+        "name": "project_id",
+        "type": "STRING"
+      },
+      {
+        "name": "day",
+        "type": "STRING"
+      },
+      {
+        "name": "currency",
+        "type": "STRING"
+      },
+      {
+        "name": "credits",
+        "type": "STRING"
+      },
+      {
+        "name": "cost",
+        "type": "STRING"
+      },
+      {
+        "name": "latest_export",
+        "type": "STRING"
+      }
+    ]
+  },
+  "totalBytesProcessed": "65536",
+  "pageToken": "page-2",
+  "rows": [
+    {"f":[{"v":"Networking"},{"v":"NAT-1"},{"v":"Cloud NAT gateway data processing"},{"v":"tacplus-ci"},{"v":"2026-11-01"},{"v":"USD"},{"v":"-1.23456781"},{"v":"12.34567891"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-ci"},{"v":"2026-11-01"},{"v":"USD"},{"v":"-0.125"},{"v":"3.125"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Artifact Registry"},{"v":"AR-1"},{"v":"Regional repository storage"},{"v":"tacplus-dev"},{"v":"2026-11-01"},{"v":"USD"},{"v":"-0.642"},{"v":"7.642"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-ci"},{"v":"2026-10-31"},{"v":"USD"},{"v":"-0.193"},{"v":"6.193"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-dev"},{"v":"2026-10-31"},{"v":"USD"},{"v":"-0.195"},{"v":"7.195"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-bootstrap"},{"v":"2026-10-30"},{"v":"USD"},{"v":"-0.197"},{"v":"8.197"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-ci"},{"v":"2026-10-30"},{"v":"USD"},{"v":"-0.199"},{"v":"9.199"},{"v":"2026-11-02T18:20:00Z"}]}
+  ]
+}

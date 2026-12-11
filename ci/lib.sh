@@ -170,6 +170,27 @@ ci_autoscaler_log() {
   echo "$v"
 }
 
+# ci_billing: the authorized view to query and its limits (#171), then the projects to report, bootstrap and each
+# project the pipeline builds (ci/billing-audit.sh's arguments after DIR), as modules/settings names them.
+ci_billing() {
+  local settings=$ci_here/../modules/settings/main.tf p bootstrap projects block key value billing_fields=()
+  p=$(sed -n '/^output "projects"/,/^}/s|^ *ci *= *{ *folder *= *"[^"]*", *project *= *"\([a-z][a-z0-9-]*\)",.*|\1|p' "$settings")
+  bootstrap=$(sed -n '/^output "bootstrap"/,/^}/s|^ *project *= *"\([a-z][a-z0-9-]*\)"$|\1|p' "$settings")
+  [ -n "$p" ] && [ -n "$bootstrap" ] || { echo "billing: modules/settings/main.tf names no ci or bootstrap project" >&2; return 1; }
+  projects=$(ci_projects) || return 1
+  block=$(sed -n '/^output "billing_export"/,/^}/p' "$settings")
+  for key in location view_dataset view view_ready days max_bytes; do
+    case $key in
+      location | view_dataset | view) value=$(sed -nE "s/^ *$key *= *\"([A-Za-z0-9_-]+)\"$/\\1/p" <<< "$block") ;;
+      view_ready) value=$(sed -nE "s/^ *$key *= *(true|false)$/\\1/p" <<< "$block") ;;
+      *) value=$(sed -nE "s/^ *$key *= *([0-9]+)$/\\1/p" <<< "$block") ;;
+    esac
+    [ -n "$value" ] || { echo "billing: modules/settings/main.tf names no billing_export.$key" >&2; return 1; }
+    billing_fields+=("$value")
+  done
+  echo "$p ${billing_fields[*]} $bootstrap ${projects//$'\n'/ }"
+}
+
 # ci_gitlab_secret: the GitLab token's secret version, as modules/settings names it.
 ci_gitlab_secret() {
   local s

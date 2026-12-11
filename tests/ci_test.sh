@@ -7,7 +7,7 @@
 # (`extends` resolved): fmt, validate, tflint, shellcheck, policy and test in every pipeline, so every push and
 # merge request, with security on the nightly schedule too, requesting the memory it uses (#126); plan and apply of each stack on main only, never from a merge request or a schedule; no job is
 # manual (production is not built: nothing waits for Jody); the nightly schedule has drift and no plan or apply.
-# The audit job (#77) alone in the schedule audit's pipeline or one with CLOUD_AUDIT "true", on main, as the read-only hub-audit, its report an artifact.
+# The audit job (#77) alone in the schedule audit's pipeline or one with CLOUD_AUDIT "true", on main, as the read-only hub-audit: billing (#171) follows even a hub finding, both reports in the developer artifact.
 # plan:ci first confirms the tacplus-ci pools' runners idle, with the GitLab token (#113). Each apply needs its own plan and applies its saved plan, in its stack's environment, one at a time; the stacks
 # run in order (folder, then ci and dev, then gitlab); the jobs that reach GCP have their id_token, and no other job
 # does; drift never applies. ci/pin.sh sets CLOUD_COMMIT and nothing else, --check accepts its output and refuses
@@ -153,13 +153,41 @@ check "a run from the web with CLOUD_AUDIT false: the pipeline of a push" "$lint
 check "another schedule on main (the nightly's): the checks and drift" "${lint}drift:on_success," schedule main CI_PIPELINE_SCHEDULE_DESCRIPTION=nightly
 [ "$(q '.variables.CLOUD_AUDIT.value')" = false ] && [ "$(q '.variables.CLOUD_AUDIT.options | join(",")')" = false,true ] &&
   ok "CLOUD_AUDIT is false unless a schedule or a run sets it" || fail "CLOUD_AUDIT: $(q '.variables.CLOUD_AUDIT')"
+audit_script=$(q '.audit.script | join("\n")')
 [ "$(q '.variables.GCP_AUDIT_SA')" = hub-audit@tacplus-ci.iam.gserviceaccount.com ] &&
   [ "$(q '.audit.needs | length')" = 0 ] && [ "$(q '.audit.stage')" = audit ] &&
-  [[ $(q '.audit.script | join(" ")') == *'source ci/lib.sh && ci_audit && log=$(ci_autoscaler_log) && AUDIT_AUTOSCALER_LOG=$log ci/hub-audit.sh audit "$(ci_region)" $(ci_projects)' ]] &&
-  [[ $(q '.audit.script | join(" ")') != *ci_gcp* ]] &&
+  [[ $audit_script == *'source ci/lib.sh && ci_audit && log=$(ci_autoscaler_log)'* ]] &&
+  [[ $audit_script == *'AUDIT_AUTOSCALER_LOG=$log ci/hub-audit.sh audit "$(ci_region)" $(ci_projects) || rc=$?'*'billing=$(ci_billing) && ci/billing-audit.sh audit $billing'* ]] &&
+  [[ $audit_script != *ci_gcp* ]] &&
   [ "$(q '.audit.artifacts.paths | join(",")')" = src/audit/ ] && [ "$(q '.audit.artifacts.when')" = always ] &&
   [ "$(q '.audit.artifacts.access')" = developer ] && [ "$(q '.audit.artifacts.expire_in')" = "30 days" ] &&
-  ok "audit: as hub-audit alone, needing no job, reading the autoscaler's log as modules/settings says, its report the artifact src/audit/ for 30 days, kept when it fails" || fail "audit: $(q '.audit')"
+  ok "audit: as hub-audit alone, needing no job, reading the autoscaler's log as modules/settings says, then billing (#171), its report the developer artifact src/audit/ for 30 days, kept when it fails" || fail "audit: $(q '.audit')"
+# Run the job's script under errexit with the two commands standing in for the reports. Both must run, and a hub
+# finding keeps its exit status even when billing also fails.
+mkdir -p "$work/audit-job/src/ci"
+cat > "$work/audit-job/src/ci/lib.sh" <<'SH'
+ci_audit() { :; }
+ci_autoscaler_log() { echo false; }
+ci_region() { echo us-central1; }
+ci_projects() { echo tacplus-ci; }
+ci_billing() { echo billing-args; }
+SH
+for report in hub billing; do
+  cat > "$work/audit-job/src/ci/$report-audit.sh" <<'SH'
+#!/usr/bin/env bash
+echo "${0##*/}" >> "$JOB_CALLS"
+case ${0##*/} in hub-audit.sh) exit "$HUB_STATUS" ;; billing-audit.sh) exit "$BILLING_STATUS" ;; esac
+SH
+  chmod +x "$work/audit-job/src/ci/$report-audit.sh"
+done
+audit_status() {
+  local rc=0
+  : > "$work/calls"
+  (cd "$work/audit-job" && JOB_CALLS=$work/calls HUB_STATUS=$1 BILLING_STATUS=$2 bash -eu -o pipefail -c "$audit_script") || rc=$?
+  [ "$rc" = "$3" ] && [ "$(cat "$work/calls")" = $'hub-audit.sh\nbilling-audit.sh' ]
+}
+audit_status 0 0 0 && audit_status 7 0 7 && audit_status 0 1 1 && audit_status 7 1 7 &&
+  ok "audit runs billing after the hub and preserves the first failure" || fail "audit command order or exit status"
 [ "$(q '.variables.ANTHROPIC_FEDERATION_RULE_ID')" = fdrl_01JYRHz8AjGZ7TBcEQL9Eqvo ] && [ "$(q '.variables.ANTHROPIC_SERVICE_ACCOUNT_ID')" = svac_011SKzqJqvTtj2LmUFbbDztN ] &&
   ok "the bootstrap rule and account Jody made are set, so a push to main plans the anthropic stack (#34)" || fail "the bootstrap rule or account is not the one made in the Console (#34)"
 

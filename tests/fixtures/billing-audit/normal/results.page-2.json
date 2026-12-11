@@ -1,0 +1,11 @@
+{
+  "jobComplete": true,
+  "rows": [
+    {"f":[{"v":"Networking"},{"v":"NAT-1"},{"v":"Cloud NAT gateway data processing"},{"v":"tacplus-ci"},{"v":"2026-11-01"},{"v":"USD"},{"v":"-0.45678912"},{"v":"2.45678912"},{"v":"2026-11-03T03:04:05Z"}]},
+    {"f":[{"v":"Artifact Registry"},{"v":"AR-1"},{"v":"Regional repository storage"},{"v":"tacplus-ci"},{"v":"2026-11-01"},{"v":"EUR"},{"v":"-0.8765432"},{"v":"9.8765432"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-bootstrap"},{"v":"2026-10-31"},{"v":"USD"},{"v":"-0.213"},{"v":"10.213"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Compute Engine"},{"v":"CPU-1"},{"v":"NATIONAL compute core"},{"v":"tacplus-dev"},{"v":"2026-10-30"},{"v":"USD"},{"v":"0.215"},{"v":"-5.215"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Artifact Registry"},{"v":"AR-1"},{"v":"Regional repository storage"},{"v":"tacplus-dev"},{"v":"2026-10-30"},{"v":"USD"},{"v":"-0.215"},{"v":"5.215"},{"v":"2026-11-02T18:20:00Z"}]},
+    {"f":[{"v":"Networking"},{"v":"NAT-1"},{"v":"Cloud NAT gateway data processing"},{"v":"outside-project"},{"v":"2026-11-01"},{"v":"USD"},{"v":"-23.456"},{"v":"987.654"},{"v":"2026-11-03T04:59:59Z"}]}
+  ]
+}

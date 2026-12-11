@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Jody Scott
+# SPDX-License-Identifier: Apache-2.0
+#
+# The billing audit's only gcloud call (#171, tests/billing_audit_test.sh): record the command, then issue a synthetic
+# token, or refuse it in the token scenario. No Google account or credential is used.
+set -uo pipefail
+echo "gcloud $*" >> "$STUB_LOG"
+[ "$*" = "auth print-access-token" ] || exit 99
+[ "$STUB_SCENARIO" != token ] || exit 1
+echo stub-token

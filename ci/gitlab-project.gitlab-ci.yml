@@ -347,6 +347,7 @@ drift:
 # (README, The hub's audit), kept 30 days, for project members only, and kept when the job fails: on an exposure finding
 # (an ingress rule open to 0.0.0.0/0, a VM's external IP) or a read it could not make, the job is red. It reads the
 # cluster autoscaler's log (#85) only once modules/settings' autoscaler_log is true (the host's grant made its views).
+# Billing amounts (#171) stay in the private billing.md and billing.json of that artifact. The hub can paste audit.md into issues.
 audit:
   extends: .gcp
   stage: audit
@@ -355,7 +356,14 @@ audit:
     - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "audit"
     - if: $CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $CLOUD_AUDIT == "true"
   script:
-    - cd src && source ci/lib.sh && ci_audit && log=$(ci_autoscaler_log) && AUDIT_AUTOSCALER_LOG=$log ci/hub-audit.sh audit "$(ci_region)" $(ci_projects)
+    - |
+      cd src && source ci/lib.sh && ci_audit && log=$(ci_autoscaler_log) || exit 1
+      rc=0
+      AUDIT_AUTOSCALER_LOG=$log ci/hub-audit.sh audit "$(ci_region)" $(ci_projects) || rc=$?
+      billing_rc=0
+      { billing=$(ci_billing) && ci/billing-audit.sh audit $billing; } || billing_rc=$?
+      [ "$rc" = 0 ] || exit "$rc"
+      exit "$billing_rc"
   artifacts:
     when: always
     access: developer
