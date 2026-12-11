@@ -378,7 +378,7 @@ The host organization's admin (its own pipeline, outside this repository) provid
   `roles/resourcemanager.projectCreator` on the parent folder; and Billing Account Administrator on the billing account,
   to link the project and grant `billing.user` to `cloud-admin-pipeline`.
 - **For `cloud-admin-pipeline`**, once the bootstrap has made it, on the parent folder: the least set the stacks use
-  (#78; `HOST_ROLES` in `bootstrap/bootstrap.sh`, which reports any still to grant), never `roles/owner` or
+  (twenty roles, #78; `HOST_ROLES` in `bootstrap/bootstrap.sh`, which reports any still to grant), never `roles/owner` or
   `roles/editor` (`ci/policy.sh` refuses either to any service account in a plan, and the bootstrap says to remove
   either where the host still grants it):
   - `roles/resourcemanager.folderAdmin`: the folders `ci` and `dev`, and the readers' grants on the parent folder;
@@ -410,6 +410,9 @@ The host organization's admin (its own pipeline, outside this repository) provid
   - `roles/run.admin`: the crates.io proxy's Cloud Run service in each project, its ingress and its invoker check (#136;
     below, The crates.io proxy). Granted before the first `apply:ci` and `apply:dev` that make it: until then the
     host's `roles/owner` on the folder covers it, and without either that apply fails on it.
+  - `roles/bigquery.dataOwner`: the billing export's datasets, the audit's authorized view, its access entry and the
+    view dataset's reader (#171). The host grants it before the first `apply:ci` that creates the datasets if the
+    pipeline runs on the least set.
 
   A role here is one a stack's resource needs (`tests/apis_test.sh` names the API of each); a new kind of resource
   is a new line here, and the host's grant, before its first apply. Nothing beyond these, and nothing at the
@@ -573,16 +576,71 @@ project's protected `main` becomes, through the pipeline's own provider.
 
   An API not enabled in a project (GKE's in `tacplus-ci`) is noted in `unavailable`, its list empty. `findings` are
   the exposure findings, `errors` the reads it could not make.
+- **Billing (#171).** Only the private `billing.md` and `billing.json` hold actual charges (below, The billing export).
 - **Red:** the job fails, its report kept, on an exposure finding (an ingress rule open to `0.0.0.0/0` or `::/0`, a VM
   with an external IP, a registry granting a role to `allUsers` or `allAuthenticatedUsers`) or a read it could not make, so either shows in the pipeline too.
 - **Reading it:** the hub reads the latest `audit` artifact:
   `glab api "projects/88513714/jobs/artifacts/main/download?job=audit" > audit.zip` (the zip holds `src/audit/audit.json`
   and `src/audit/audit.md`), or one file, `glab api "projects/88513714/jobs/artifacts/main/raw/src/audit/audit.json?job=audit"`.
-  The artifacts are for project members only. GitLab answers these from `main`'s latest *successful* pipeline: a red
+  The artifacts require Developer access or higher. GitLab answers these from `main`'s latest *successful* pipeline: a red
   audit's report, or the hour after another pipeline on `main` succeeds (a push's, the nightly drift's: no `audit` job
   in it, so a 404), is read by the job's ID instead:
   `glab api "projects/88513714/jobs?scope[]=success&scope[]=failed&per_page=50"` (the newest job named `audit`), then
   `glab api "projects/88513714/jobs/<id>/artifacts/src/audit/audit.json"`. They are kept 30 days.
+
+## The billing export
+
+Billing Reports needs a human session. Jody found both standard and detailed usage cost exports disabled on
+2026-12-11 (#171). For the unattended audit, the ci stack defines `tacplus-ci:billing_export` for Google's standard
+export and `tacplus-ci:billing_tacplus` for the audit's view. Both use `us-central1` because the host's
+`gcp.resourceLocations` is `in:us-central1-locations`. Google's recommended US multi-region would backfill a first
+export from the start of the previous month. A regional dataset gets data from the activation day on.
+[Google's billing export setup](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-setup)
+
+The billing account also bills projects outside tac.plus. `hub-audit` can run jobs (`roles/bigquery.jobUser` on
+`tacplus-ci`) and read only the authorized view (`roles/bigquery.dataViewer` on `billing_tacplus`). The view
+`tacplus_costs` selects rows for `tacplus-bootstrap`, `tacplus-ci` and `tacplus-dev`. On `billing_export`,
+`ci/policy.sh` refuses dataset IAM, managed access blocks and any access entry except the one authorizing that view.
+It refuses a non-view table or an unfiltered view in `billing_tacplus`, and any other BigQuery role for `hub-audit`.
+
+Project-level access still applies. Principals with `roles/viewer`, `roles/owner` or a BigQuery role that reads table
+data on `tacplus-ci` can read the raw export, including the pipeline and the host through their grants.
+`modules/folder` grants its readers `roles/viewer` on the parent folder, which the `ci` folder inherits. Adding a
+reader there would expose the other projects' rows to that reader. Today `readers` is empty.
+
+Each audit re-queries the prior three complete Denver days by usage start time so late postings can update earlier
+totals. The query filters export-day partitions through the view and sets `maximumBytesBilled` to 1 GiB. A project-day
+without rows is marked missing and has no amount. A project-day with rows can have a zero total. The report keeps
+currencies separate and breaks out NAT and Artifact Registry charges by project and SKU (#134). Actual charges stay
+in `billing.md` and `billing.json` in the private, Developer-access job artifact. Never paste either file into an
+issue. `audit.json` carries only billing status, and the status section in `audit.md` links to the job.
+
+### Activating the export (once, the billing owner)
+
+1. After this change's `apply:ci`, confirm that `tacplus-ci:billing_export` exists in `us-central1` with
+   `bq show tacplus-ci:billing_export`.
+2. Identify the Cloud Billing account linked to the project with
+   `gcloud billing projects describe tacplus-ci --format='value(billingAccountName)'`. The activating principal
+   needs Billing Account Administrator or Billing Account Costs Manager on that account and BigQuery User
+   (`roles/bigquery.user`) on `tacplus-ci`.
+3. In the Google Cloud console, open **Billing**, select that billing account, then open **Billing export** and the
+   **BigQuery export** tab. Under **Standard usage cost**, choose **Edit settings**, select project `tacplus-ci`
+   and dataset `billing_export`, then **Save**.
+4. Leave detailed usage cost, pricing and table expiration off. Keep `billing-export-bigquery@system.gserviceaccount.com`
+   as a dataset owner. Google adds it on activation and removing it stops the export.
+5. Within a few hours, expect Google to create `gcp_billing_export_v1_<the account ID, dashes as underscores>`
+   in `billing_export`, with data from the activation day on.
+6. Once the table exists, set `billing_export.view_ready = true` in `modules/settings` in its own commit.
+   `apply:ci` creates and authorizes the view. The next audit reads it and writes `billing.md`.
+
+### Not verified until the export has rows
+
+The view expects an ingestion-time partitioned table and exposes its export-day `_PARTITIONTIME` as `partition_time`.
+If the table uses different partitioning, the view's apply fails and its query must change. On the first unattended
+read, verify that the job can query the view with its jobUser and dataViewer grants, that the partition filter prunes
+the scan through the view, and that bytes scanned fit the cap. Check export lag and late postings against the
+three-day window. Reconcile a comparable usage window with Billing Reports, allowing for its Pacific day boundaries
+and the audit's Denver days.
 
 ## Break-glass
 

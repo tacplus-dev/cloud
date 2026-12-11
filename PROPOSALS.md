@@ -970,3 +970,11 @@ the looper then marks it `promoted` or `declined` here with the date.
   `docker stop -t 25` and the unit's `TimeoutStopSec=30` sized for `looper-vm project`'s `LOOPER_VM_STOP_GRACE` (60 s
   there), on the project role alone. Why: the parent's orderly stop (lands and children signalled, checkpoint written)
   is cut at 25 s by SIGKILL, which is how land directories are orphaned.
+- **Activate and verify the billing export** (project looper, #171, 2026-12-11). What: after the datasets' apply, the billing
+  owner enables the standard export (README, The billing export). Check the first rows, set `billing_export.view_ready`
+  in its own commit and apply the view. Verify the unattended query's access, partition pruning, bytes scanned and
+  late postings, then reconcile a comparable window with Billing Reports across the Denver and Pacific day boundaries.
+  If the host admits the US multi-region, a first-export backfill requires a new dataset because location is fixed.
+  Switching an active export to another dataset does not backfill the earlier records. Tighten `ci/policy.sh`'s view
+  rule if needed. It checks the final `WHERE project.id IN` list, and the ci plan test pins the exact query.
+  Why: only live export rows can confirm what the scheduled job reads and how its totals compare with Billing Reports.

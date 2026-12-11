@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by the project looper (cloud-142-secrets child).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by the project looper (cloud-171 child).
 
 - The project looper's parent reads `project-gitlab-token` in tacplus-ci (a GitLab `read_api` token of tacplus-dev, for the private pipelines' results); the protected main pipeline copies the masked GitLab variable `PROJECT_GITLAB_TOKEN` into a new version only on change (looper#373). No version yet: Jody sets the variable. No value enters OpenTofu state.
 
@@ -49,7 +49,7 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by th
   numeric ID is an input, `bootstrap/bootstrap.sh --folder` and the protected GitLab variable `GCP_PARENT_FOLDER`
   (`ci/lib.sh` gives it to the stacks as `parent_folder`). The bootstrap reads and asks for nothing above that folder,
   and grants `cloud-admin-pipeline` nothing on it: its rights there are the host's grants, which the bootstrap
-  reports: since #78 the least set the stacks use (sixteen predefined roles, each named with why in the README and
+  reports: since #78 the least set the stacks use (twenty predefined roles, each named with why in the README and
   `HOST_ROLES`), never owner or editor, and the folder stack grants it nothing (until #78, owner of `ci` and `dev`,
   Trivy GCP-0007). **Not yet live:** the host organization still grants owner on the parent folder until it
   swaps to the set; the bootstrap says which roles are missing and that owner and editor go. Unverified until the
@@ -690,6 +690,12 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by th
   live: `apply:ci` makes the account and its grants, `apply:gitlab` the schedule, once the GitLab project is pinned to the
   commit; then the first scheduled run, which #77 waits on. The hub's download URL answers from `main`'s latest
   successful pipeline only (README; PROPOSALS.md).
+- **The billing export (#171).** The ci stack defines the regional `billing_export` and `billing_tacplus` datasets,
+  the gated `tacplus_costs` authorized view and the audit's grants. The audit re-queries three complete Denver days
+  and keeps charges in its private artifact. If the least set is live, the host must grant the pipeline
+  `roles/bigquery.dataOwner` before `apply:ci`. The billing owner then activates the standard export. Once its table
+  exists, a commit sets `modules/settings`' `billing_export.view_ready` to `true` for the view's apply and first
+  unattended read (README, The billing export).
 - **The release registry (#115; the hub's approval of design B, on Jody's standing word, 2026-11-26, tacplus-dev/looper#265;
   tacplus-dev/fleet-seatrials#82):** the ci stack makes `us-central1-docker.pkg.dev/tacplus-ci/releases`
   (`modules/projects/ci/releases.tf`, `modules/settings` `releases`): DOCKER, in the region (#120: the multi-region `us`
