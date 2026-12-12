@@ -391,6 +391,26 @@ admiral_adders() { # admiral_adders [GCP_ADMIRAL_SECRET_ADDERS]: ci_gcp's TF_VAR
 [ -z "$(admiral_adders a@example.com)" ] && grep -q GCP_ADMIRAL_SECRET_ADDERS "$work/gcp-err" && ! grep -q 'gcloud ran' "$work/gcp-err" &&
   ok "ci_gcp refuses a GCP_ADMIRAL_SECRET_ADDERS entry that is not a member" || fail "ci_gcp with a bad Admiral's secret adder: $(cat "$work/gcp-err")"
 
+# ci_gcp gives the ci stack the billing export's admins (#171) from the protected variable GCP_BILLING_EXPORT_ADMINS
+# alone, alike.
+billing_admins() { # billing_admins [GCP_BILLING_EXPORT_ADMINS]: ci_gcp's TF_VAR_billing_export_admins, or its refusal
+  (
+    unset GCP_BILLING_EXPORT_ADMINS TF_VAR_billing_export_admins GCP_ADMIRAL_SECRET_ADDERS
+    [ $# = 0 ] || export GCP_BILLING_EXPORT_ADMINS=$1
+    export GCP_ID_TOKEN=x GCP_WIF_PROVIDER=y GCP_DEPLOY_SA=z GCP_PARENT_FOLDER=111111111111 ci_tmp=$work/lib
+    mkdir -p "$ci_tmp"
+    # shellcheck source=ci/lib.sh
+    source "$here/ci/lib.sh"
+    gcloud() { echo "gcloud ran" >&2; }
+    ci_gcp >/dev/null 2>"$work/gcp-err" && echo "${TF_VAR_billing_export_admins-unset} ${TF_VAR_admiral_secret_adders-unset}"
+  )
+}
+[ "$(billing_admins user:a@example.com)" = '["user:a@example.com"] []' ] &&
+  ok "ci_gcp gives the ci stack GCP_BILLING_EXPORT_ADMINS as billing_export_admins, and nobody else" || fail "ci_gcp's billing_export_admins: [$(billing_admins user:a@example.com)] $(cat "$work/gcp-err")"
+[ "$(billing_admins)" = '[] []' ] && [ "$(billing_admins '')" = '[] []' ] && ok "ci_gcp gives no billing export admin without GCP_BILLING_EXPORT_ADMINS" || fail "ci_gcp without GCP_BILLING_EXPORT_ADMINS: [$(billing_admins)]"
+[ -z "$(billing_admins a@example.com)" ] && grep -q GCP_BILLING_EXPORT_ADMINS "$work/gcp-err" && ! grep -q 'gcloud ran' "$work/gcp-err" &&
+  ok "ci_gcp refuses a GCP_BILLING_EXPORT_ADMINS entry that is not a member" || fail "ci_gcp with a bad billing export admin: $(cat "$work/gcp-err")"
+
 # ci_audit (#77) federates the job as GCP_AUDIT_SA, hub-audit, alone: no parent folder, no stack's input; and refuses a
 # job without its account before any gcloud (a function stands in for gcloud, logging its calls).
 audit_login() { # audit_login [GCP_AUDIT_SA]: ci_audit's gcloud calls, or its refusal

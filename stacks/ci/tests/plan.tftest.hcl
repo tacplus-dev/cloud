@@ -537,6 +537,11 @@ run "ci" {
     condition     = google_project_iam_member.hub_audit_bigquery_jobs.project == "tacplus-ci" && google_project_iam_member.hub_audit_bigquery_jobs.role == "roles/bigquery.jobUser" && google_project_iam_member.hub_audit_bigquery_jobs.member == "serviceAccount:hub-audit@tacplus-ci.iam.gserviceaccount.com"
     error_message = "hub-audit must run its BigQuery job in tacplus-ci."
   }
+  # Without GCP_BILLING_EXPORT_ADMINS (#171), nobody else is granted BigQuery on tacplus-ci.
+  assert {
+    condition     = length(google_project_iam_member.billing_export_admins) == 0
+    error_message = "Without billing export admins, the plan grants someone roles/bigquery.user."
+  }
   # Without looper VMs (#108), no VM, no account, and no grant: the kicker resizes nothing, nobody reads the model token.
   assert {
     condition     = length(google_compute_instance_group_manager.looper_vm) == 0 && length(google_service_account.looper_vm) == 0 && length(google_project_iam_member.looper_vm_kicker) == 0 && length(google_project_iam_member.looper_vm_plan) == 0 && length(google_project_iam_member.looper_vm_monitoring) == 0 && length(google_secret_manager_secret_iam_binding.looper_model_token) == 0
@@ -551,17 +556,18 @@ run "billing_view_ready" {
     source = "../../modules/projects/ci"
   }
   variables {
-    project_id      = "tacplus-ci"
-    name            = "tacplus ci"
-    folder          = "folders/222"
-    billing_account = "000000-111111-222222"
-    billing_export  = { dataset = "billing_export", view_dataset = "billing_tacplus", view = "tacplus_costs", location = "us-central1", view_ready = true, projects = ["tacplus-dev", "tacplus-bootstrap", "tacplus-ci"] }
-    region          = "us-central1"
-    zone            = "us-central1-b"
-    subnet_cidr     = "10.10.0.0/20"
-    build_cache     = { name = "build-cache", days = 30, gitlab_project = "tacplus-dev/build", account_id = "build-cache", wif_pool = "gitlab-com", wif_provider = "tacplus-dev-build" }
-    hub_audit       = { account_id = "hub-audit", projects = ["tacplus-ci", "tacplus-dev"], roles = ["roles/compute.viewer", "roles/container.viewer", "roles/monitoring.viewer", "roles/serviceusage.serviceUsageConsumer", "roles/secretmanager.viewer", "roles/cloudquotas.viewer"], pool = "projects/111/locations/global/workloadIdentityPools/gitlab-com", gitlab_project = "tacplus-dev/cloud" }
-    github_apps     = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-reader = { import = false, namespace = true, environments = [] }, tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] } } }
+    project_id            = "tacplus-ci"
+    name                  = "tacplus ci"
+    folder                = "folders/222"
+    billing_account       = "000000-111111-222222"
+    billing_export        = { dataset = "billing_export", view_dataset = "billing_tacplus", view = "tacplus_costs", location = "us-central1", view_ready = true, projects = ["tacplus-dev", "tacplus-bootstrap", "tacplus-ci"] }
+    billing_export_admins = ["user:billing-admin@example.com"]
+    region                = "us-central1"
+    zone                  = "us-central1-b"
+    subnet_cidr           = "10.10.0.0/20"
+    build_cache           = { name = "build-cache", days = 30, gitlab_project = "tacplus-dev/build", account_id = "build-cache", wif_pool = "gitlab-com", wif_provider = "tacplus-dev-build" }
+    hub_audit             = { account_id = "hub-audit", projects = ["tacplus-ci", "tacplus-dev"], roles = ["roles/compute.viewer", "roles/container.viewer", "roles/monitoring.viewer", "roles/serviceusage.serviceUsageConsumer", "roles/secretmanager.viewer", "roles/cloudquotas.viewer"], pool = "projects/111/locations/global/workloadIdentityPools/gitlab-com", gitlab_project = "tacplus-dev/cloud" }
+    github_apps           = { key_ring = "looper", wif_pool = "gitlab-loopers", namespace = { id = "145863835", wif_provider = "gitlab-com" }, looper = { project_id = "88136765", ref = "main", wif_provider = "gitlab-looper" }, keys = { tacplus-reader = { import = false, namespace = true, environments = [] }, tacplus-manager = { import = true, namespace = false, environments = ["looper-manager", "looper-scan"] }, tacplus-looper = { import = true, namespace = false, environments = ["kicker", "looper-plan", "looper-report", "looper-scan"] } } }
   }
   assert {
     condition     = google_bigquery_table.tacplus_costs[0].view[0].query == <<-SQL
@@ -592,6 +598,12 @@ run "billing_view_ready" {
   assert {
     condition     = google_bigquery_dataset_access.tacplus_costs[0].project == "tacplus-ci" && google_bigquery_dataset_access.tacplus_costs[0].dataset_id == "billing_export" && one(google_bigquery_dataset_access.tacplus_costs[0].view) == { project_id = "tacplus-ci", dataset_id = "billing_tacplus", table_id = "tacplus_costs" }
     error_message = "The private export dataset must authorize the audit's view."
+  }
+  # The billing administrator (GCP_BILLING_EXPORT_ADMINS) sees the project's datasets for activation, and holds
+  # nothing else here: bigquery.user on tacplus-ci alone, no dataset grant.
+  assert {
+    condition     = toset([for m in values(google_project_iam_member.billing_export_admins) : "${m.project} ${m.member} ${m.role}"]) == toset(["tacplus-ci user:billing-admin@example.com roles/bigquery.user"])
+    error_message = "The billing export admin must hold roles/bigquery.user on tacplus-ci alone."
   }
 }
 

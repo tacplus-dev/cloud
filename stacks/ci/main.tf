@@ -22,6 +22,12 @@ variable "admiral_secret_adders" {
   default     = []
 }
 
+variable "billing_export_admins" {
+  description = "The billing administrator who activates the standard export (#171): the protected GitLab variable GCP_BILLING_EXPORT_ADMINS (ci/lib.sh), an account of the host's directory, never written here. Jody authorized roles/bigquery.user on tacplus-ci for it (2026-12-12)."
+  type        = list(string)
+  default     = []
+}
+
 variable "quota_contact" {
   description = "Who Google asks about a quota increase (#161): the protected GitLab variable GCP_QUOTA_CONTACT."
   type        = string
@@ -95,6 +101,7 @@ module "ci" {
     secret     = module.settings.admiral.secret
   }
   admiral_secret_adders = var.admiral_secret_adders
+  billing_export_admins = var.billing_export_admins
   # The looper VMs (#108): stock Container-Optimized OS for arm64, pinned by name, and each project's spec.
   looper_vm_os_image = module.settings.cos_arm64_image
   looper_vms         = module.settings.looper_vms

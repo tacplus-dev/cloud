@@ -23,6 +23,9 @@ ci_here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # from the protected variable GCP_GOOGLE_SIGNIN_ADDERS, alike: who adds the Google sign-in clients' secrets, in the
 # Console (README, The Google sign-in client); and the ci stack its admiral_secret_adders (#84), from the protected
 # variable GCP_ADMIRAL_SECRET_ADDERS, alike: who adds the Admiral's secret's versions (README, The Admiral's credentials);
+# and the ci stack its billing_export_admins (#171), from the protected variable GCP_BILLING_EXPORT_ADMINS, alike: the
+# billing administrator who activates the standard export in the Console and must see tacplus-ci's datasets
+# (README, The billing export);
 # and the dev and ci stacks their quota_contact (#88, #161), from the protected variable GCP_QUOTA_CONTACT, an email of the host's
 # directory: who Google asks about an increase of the node pools' or project machine's quota; unset, none (README, The network rules, The node pools' quotas).
 ci_gcp() {
@@ -37,7 +40,9 @@ ci_gcp() {
   TF_VAR_kms_key_importers=$(ci_members GCP_KMS_KEY_IMPORTERS "The GitHub Apps' keys") || return 1
   TF_VAR_google_signin_adders=$(ci_members GCP_GOOGLE_SIGNIN_ADDERS "The Google sign-in client") || return 1
   TF_VAR_admiral_secret_adders=$(ci_members GCP_ADMIRAL_SECRET_ADDERS "The Admiral's credentials") || return 1
+  TF_VAR_billing_export_admins=$(ci_members GCP_BILLING_EXPORT_ADMINS "The billing export") || return 1
   export TF_VAR_runner_token_adders TF_VAR_kms_key_importers TF_VAR_google_signin_adders TF_VAR_admiral_secret_adders
+  export TF_VAR_billing_export_admins
   local contact=${GCP_QUOTA_CONTACT:-}
   contact=${contact//[[:space:]]/}
   if [ -n "$contact" ]; then

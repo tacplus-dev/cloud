@@ -180,6 +180,16 @@ variable "admiral_secret_adders" {
   }
 }
 
+variable "billing_export_admins" {
+  description = "Who activates the standard billing export in the Console (billing-export.tf, #171): roles/bigquery.user on the project, so the export's dataset picker lists billing_export; it reads no table of it. Members as IAM writes them (user:, group:, serviceAccount:), of a domain the host organization's iam.allowedPolicyMemberDomains admits. Empty: nobody."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for m in var.billing_export_admins : can(regex("^(user|group|serviceAccount):[^@]+@[^@]+$", m))])
+    error_message = "A billing export admin is user:, group: or serviceAccount: and an email."
+  }
+}
+
 variable "hub_audit" {
   description = "The audit job's account (#77, hub-audit.tf): its account ID, here; the projects it reads and its roles on each, read roles only; the workload identity pool (projects/N/locations/global/workloadIdentityPools/P, whose provider maps attribute.project_path) and the GitLab project whose jobs alone become it; and autoscaler_log (#85), whether it reads the cluster autoscaler's log: the view hub-audit-autoscaler on each project's _Default bucket and roles/logging.viewAccessor on that view alone, false (none) until the host grants the pipeline roles/logging.configWriter, which the views need."
   type = object({

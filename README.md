@@ -623,7 +623,11 @@ issue. `audit.json` carries only billing status, and the status section in `audi
 2. Identify the Cloud Billing account linked to the project with
    `gcloud billing projects describe tacplus-ci --format='value(billingAccountName)'`. The activating principal
    needs Billing Account Administrator or Billing Account Costs Manager on that account and BigQuery User
-   (`roles/bigquery.user`) on `tacplus-ci`.
+   (`roles/bigquery.user`) on `tacplus-ci`. The pipeline grants that role (2026-12-12, Jody): the hub sets the
+   protected GitLab variable `GCP_BILLING_EXPORT_ADMINS` to the activating account (comma-separated members, as
+   `GCP_RUNNER_TOKEN_ADDERS`; `ci/lib.sh` gives them to the ci stack as `billing_export_admins` and refuses one that
+   is not a member), then `apply:ci`. The account is never written here. Without the role, the export's dataset
+   picker lists no dataset of `tacplus-ci`.
 3. In the Google Cloud console, open **Billing**, select that billing account, then open **Billing export** and the
    **BigQuery export** tab. Under **Standard usage cost**, choose **Edit settings**, select project `tacplus-ci`
    and dataset `billing_export`, then **Save**.

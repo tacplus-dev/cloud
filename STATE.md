@@ -1,6 +1,6 @@
 # State: cloud
 
-Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by the project looper (cloud-171 child).
+Overwritten to stay current (loopers and agents). Last updated: 2026-12-12 by the project looper (#171 billing export admin).
 
 - The project looper's parent reads `project-gitlab-token` in tacplus-ci (a GitLab `read_api` token of tacplus-dev, for the private pipelines' results); the protected main pipeline copies the masked GitLab variable `PROJECT_GITLAB_TOKEN` into a new version only on change (looper#373). No version yet: Jody sets the variable. No value enters OpenTofu state.
 
@@ -693,7 +693,7 @@ Overwritten to stay current (loopers and agents). Last updated: 2026-12-11 by th
 - **The billing export (#171).** The ci stack defines the regional `billing_export` and `billing_tacplus` datasets,
   the gated `tacplus_costs` authorized view and the audit's grants. The audit re-queries three complete Denver days
   and keeps charges in its private artifact. If the least set is live, the host must grant the pipeline
-  `roles/bigquery.user` (datasets.create; the creator owns them) before `apply:ci`. The billing owner then activates the standard export. Once its table
+  `roles/bigquery.user` (datasets.create; the creator owns them) before `apply:ci`. The billing owner then activates the standard export; the pipeline grants that account `roles/bigquery.user` on tacplus-ci from the protected `GCP_BILLING_EXPORT_ADMINS` (2026-12-12: the picker showed no dataset without it). Once its table
   exists, a commit sets `modules/settings`' `billing_export.view_ready` to `true` for the view's apply and first
   unattended read (README, The billing export).
 - **The release registry (#115; the hub's approval of design B, on Jody's standing word, 2026-11-26, tacplus-dev/looper#265;

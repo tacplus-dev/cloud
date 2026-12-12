@@ -89,3 +89,16 @@ resource "google_project_iam_member" "hub_audit_bigquery_jobs" {
   member     = local.hub_audit_member
   depends_on = [google_service_account.hub_audit]
 }
+
+# The billing administrator activates the standard export in the Console (#171, Jody 2026-12-12): the export's dataset
+# picker needs the project and its datasets visible (resourcemanager.projects.get, bigquery.datasets.get). Jody
+# authorized roles/bigquery.user on tacplus-ci for that account alone, given privately (GCP_BILLING_EXPORT_ADMINS).
+# It lists datasets and runs jobs; it reads no table of billing_export (no dataViewer there), so other projects' rows
+# stay private. Google adds the export's own writer on activation.
+resource "google_project_iam_member" "billing_export_admins" {
+  for_each   = toset(var.billing_export_admins)
+  project    = google_project.ci.project_id
+  role       = "roles/bigquery.user"
+  member     = each.value
+  depends_on = [terraform_data.iam_ready]
+}
