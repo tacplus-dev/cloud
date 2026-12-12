@@ -90,7 +90,7 @@ if plan; then
     ok "GCP_WIF_PROVIDER: adopted (by the project's ID) with no change" || fail "GCP_WIF_PROVIDER: $variable"
   ci=$(change 'module.gitlab.gitlab_repository_file.build_ci["build"]')
   jq -e --rawfile f "$here/stacks/gitlab/files/build.gitlab-ci.yml" '.actions == ["update"] and .importing.id == "4003:main:.gitlab-ci.yml" and
-    .after.content == ($f | gsub("sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe"; "sha256:11cd19ee555b21080a2794dfdb36856a4b5e791fec15ca019b71e73e685ea3c7")) and .after.branch == "main" and .after.project == "4003"' <<< "$ci" > /dev/null &&
+    .after.content == ($f | gsub("sha256:09c6dc06b59dcabf3e9537907aee9eddd6a4d9c353f1cf52661850fb7d0efffe"; "sha256:fd5a67a4102c297d31c3bd682f09114725489a5c8ea0517cb6120611984e7ae3")) and .after.branch == "main" and .after.project == "4003"' <<< "$ci" > /dev/null &&
     ok "tacplus-dev/build's .gitlab-ci.yml: adopted (by the project's ID) and made tacplus-dev/looper's ci/build.gitlab-ci.yml (#26)" ||
     fail "tacplus-dev/build's .gitlab-ci.yml: $(jq -c 'del(.before, .after)' <<< "$ci")"
   others=$(jq -r '.resource_changes[] | select(.change.actions != ["create"] and .change.actions != ["no-op"])
